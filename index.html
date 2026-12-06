@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Σ-ROGUE: 증명의 던전 | 수학 로그라이크</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-grid" aria-hidden="true"></div>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <div id="app" class="app-shell">
+    <!-- Top HUD -->
+    <header id="top-hud" class="top-hud hidden">
+      <div class="hud-left">
+        <div class="brand-mini" title="Σ-ROGUE: 증명의 던전">Σ-ROGUE</div>
+        <div class="stat-pill hp-pill" title="현재 체력 / 최대 체력">
+          <span class="stat-icon">♥</span>
+          <span id="hud-hp">60 / 60</span>
+        </div>
+        <div class="stat-pill gold-pill" title="보유 골드">
+          <span class="stat-icon">◈</span>
+          <span id="hud-gold">50</span>
+        </div>
+        <div class="stat-pill floor-pill" title="현재 층 및 진행도">
+          <span id="hud-floor">1층 · 아리스메틱 지하실</span>
+        </div>
+        <div class="stat-pill seed-pill" title="현재 런 시드 (복사 가능)" id="hud-seed-btn">
+          <span>SEED:</span>
+          <code id="hud-seed">----</code>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="hud-relics" class="relics-bar" aria-label="보유 공리 유물"></div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-deck" class="hud-btn" title="현재 숫자 덱 보기 (D)">
+          <span>🃏 덱</span>
+          <span id="hud-deck-count" class="badge-mini">10</span>
+        </button>
+        <button id="btn-guide" class="hud-btn" title="수학 공명 도감 & 규칙 (G)">
+          <span>📐 공식 도감</span>
+        </button>
+        <button id="btn-sound" class="hud-btn icon-only" title="사운드 켜기/끄기">🔊</button>
+        <button id="btn-menu" class="hud-btn danger-ghost" title="타이틀로 돌아가기">메뉴</button>
+      </div>
+    </header>
+
+    <!-- Main Screen Container -->
+    <main id="screen-root" class="screen-root"></main>
+
+    <!-- Floating Toast / Combat Log -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- Modal Overlay -->
+    <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div id="modal-card" class="modal-card"></div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

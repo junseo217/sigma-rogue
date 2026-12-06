@@ -1,0 +1,9 @@
+{
+  "name": "sigma-rogue",
+  "version": "1.0.0",
+  "description": "Mathematical deckbuilding roguelike web game (Σ-ROGUE: 증명의 던전)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs"
+  }
+}

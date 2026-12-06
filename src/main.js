@@ -1,0 +1,1709 @@
+import {
+  PLAYER_CLASSES,
+  OPERATOR_INFO,
+  RELICS,
+  FLOOR_META,
+  MYSTERY_EVENTS
+} from './gameData.js';
+import {
+  createRng,
+  randomSeedCode,
+  isPrime,
+  formatTokensText
+} from './mathEngine.js';
+import {
+  NODE_META,
+  generateFloorMap,
+  pickEncounterIds,
+  pickUnownedRelic,
+  generateCardRewards,
+  generateShopInventory
+} from './dungeon.js';
+import {
+  createCombatState,
+  previewFormula,
+  castFormula,
+  endPlayerTurn
+} from './combat.js';
+import { sfx } from './audio.js';
+
+const STORAGE_KEY = 'sigma_rogue_records_v1';
+
+const state = {
+  screen: 'title', // title | map | combat | reward | shop | rest | event | gameover | victory
+  selectedClassId: 'arithmage',
+  seedInput: '',
+  run: null,
+  rng: null,
+  combat: null,
+  tokens: [],
+  mode: 'attack', // attack | guard
+  rewardData: null,
+  shopData: null,
+  shopRemoveMode: false,
+  restUpgradeMode: false,
+  eventData: null,
+  modalOpen: false
+};
+
+const els = {
+  hud: document.getElementById('top-hud'),
+  hudHp: document.getElementById('hud-hp'),
+  hudGold: document.getElementById('hud-gold'),
+  hudFloor: document.getElementById('hud-floor'),
+  hudSeed: document.getElementById('hud-seed'),
+  hudSeedBtn: document.getElementById('hud-seed-btn'),
+  hudRelics: document.getElementById('hud-relics'),
+  hudDeckCount: document.getElementById('hud-deck-count'),
+  btnDeck: document.getElementById('btn-deck'),
+  btnGuide: document.getElementById('btn-guide'),
+  btnSound: document.getElementById('btn-sound'),
+  btnMenu: document.getElementById('btn-menu'),
+  root: document.getElementById('screen-root'),
+  toasts: document.getElementById('toast-container'),
+  modalOverlay: document.getElementById('modal-overlay'),
+  modalCard: document.getElementById('modal-card')
+};
+
+// LocalStorage records
+function loadRecords() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore storage errors
+  }
+  return { bestFloor: 0, totalQed: 0, bestDamage: 0, wins: 0 };
+}
+
+function saveRunRecords(won = false) {
+  if (!state.run) return;
+  const rec = loadRecords();
+  rec.bestFloor = Math.max(rec.bestFloor, state.run.floor);
+  rec.totalQed += state.run.totalQedKills;
+  rec.bestDamage = Math.max(rec.bestDamage, state.run.bestDamage);
+  if (won) rec.wins += 1;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(rec));
+  } catch {
+    // ignore
+  }
+}
+
+function showToast(text, kind = 'info') {
+  const div = document.createElement('div');
+  div.className = `toast ${kind}`;
+  div.textContent = text;
+  els.toasts.appendChild(div);
+  setTimeout(() => {
+    div.remove();
+  }, 3200);
+}
+
+// Start a new run
+function startNewRun() {
+  const cls = PLAYER_CLASSES.find((c) => c.id === state.selectedClassId) || PLAYER_CLASSES[0];
+  const seed = (state.seedInput || '').trim().toUpperCase() || randomSeedCode();
+  const rng = createRng(seed);
+
+  const deck = cls.deck.map((val, idx) => ({
+    uid: `init-${idx}-${val}`,
+    value: val,
+    tag: val === 0 ? '영원소' : isPrime(val) ? '소수' : '기본',
+    kind: val === 0 ? 'zero' : isPrime(val) ? 'prime' : 'standard',
+    note: val === 0 ? '= 0 명상용' : '',
+    flex: false
+  }));
+
+  state.rng = rng;
+  state.run = {
+    seed,
+    classId: cls.id,
+    className: cls.name,
+    hp: cls.hp,
+    maxHp: cls.hp,
+    gold: cls.gold,
+    floor: 1,
+    deck,
+    operators: { ...cls.operators },
+    relics: [cls.startRelic],
+    map: generateFloorMap(1, rng),
+    totalQedKills: 0,
+    bestDamage: 0,
+    combatsWon: 0
+  };
+  state.tokens = [];
+  state.mode = 'attack';
+  state.screen = 'map';
+  render();
+  showToast(`시드 [${seed}]로 증명의 던전에 입장했습니다!`, 'good');
+}
+
+function updateHud() {
+  if (!state.run || state.screen === 'title') {
+    els.hud.classList.add('hidden');
+    return;
+  }
+  els.hud.classList.remove('hidden');
+  const r = state.run;
+  els.hudHp.textContent = `${r.hp} / ${r.maxHp}`;
+  els.hudGold.textContent = `${r.gold}`;
+  const fm = FLOOR_META[r.floor - 1] || FLOOR_META[0];
+  els.hudFloor.textContent = fm.name;
+  els.hudSeed.textContent = r.seed;
+  els.hudDeckCount.textContent = String(r.deck.length);
+
+  els.hudRelics.innerHTML = r.relics
+    .map((id) => {
+      const rel = RELICS[id];
+      if (!rel) return '';
+      return `<div class="relic-chip" title="${rel.name}: ${rel.desc}">${rel.icon}</div>`;
+    })
+    .join('');
+}
+
+function render() {
+  updateHud();
+  switch (state.screen) {
+    case 'title':
+      renderTitle();
+      break;
+    case 'map':
+      renderMap();
+      break;
+    case 'combat':
+      renderCombat();
+      break;
+    case 'reward':
+      renderReward();
+      break;
+    case 'shop':
+      renderShop();
+      break;
+    case 'rest':
+      renderRest();
+      break;
+    case 'event':
+      renderEvent();
+      break;
+    case 'victory':
+    case 'gameover':
+      renderEnding(state.screen === 'victory');
+      break;
+  }
+}
+
+// ==================== TITLE SCREEN ====================
+function renderTitle() {
+  const rec = loadRecords();
+  els.root.innerHTML = `
+    <section class="title-screen">
+      <div class="title-hero">
+        <div class="title-eyebrow">MATHEMATICAL DECKBUILDING ROGUELIKE</div>
+        <h1 class="title-heading"><span class="sigma">Σ-ROGUE</span><br/>증명의 던전</h1>
+        <p class="title-sub">
+          손패의 숫자 카드와 연산자 룬을 조합해 <strong>정확한 수식</strong>을 연성하세요.
+          적의 체력과 정확히 일치하는 <strong>Q.E.D.</strong>를 증명하면 즉시 소멸시키며,
+          소수 · 완전제곱수 · 피보나치 · 약수 공명으로 던전의 3개 층을 돌파할 수 있습니다.
+        </p>
+
+        <div class="class-grid">
+          ${PLAYER_CLASSES.map((c) => `
+            <button class="class-card ${state.selectedClassId === c.id ? 'selected' : ''}" data-class-id="${c.id}">
+              <div class="class-title"><span>${c.icon}</span><span>${c.name}</span></div>
+              <div class="class-desc">${c.desc}</div>
+              <div class="class-meta">${c.meta}</div>
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="title-actions">
+          <button id="btn-start-run" class="btn-primary">던전 탐험 시작</button>
+          <div class="seed-input-wrap">
+            <label for="input-seed">SEED</label>
+            <input id="input-seed" type="text" maxlength="10" placeholder="랜덤" value="${state.seedInput}" />
+          </div>
+          <button id="btn-title-guide" class="btn-secondary">📐 수학 공명 가이드</button>
+        </div>
+      </div>
+
+      <aside class="title-showcase">
+        <div class="showcase-header">
+          <span>핵심 수학 공명 시스템</span>
+          <span>Q.E.D. Engine</span>
+        </div>
+        <div class="resonance-preview-list">
+          <div class="resonance-item">
+            <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
+            <div class="resonance-text">수식 결과값이 <strong>적의 현재 HP와 정확히 일치</strong>하면 방어를 무시하고 즉시 처치 + 골드 보너스!</div>
+          </div>
+          <div class="resonance-item">
+            <span class="resonance-badge badge-prime">✨ 소수</span>
+            <div class="resonance-text">결과값이 소수(2, 3, 5, 7, 11...)면 <strong>방어도 관통 + 피해 ×1.25</strong>.</div>
+          </div>
+          <div class="resonance-item">
+            <span class="resonance-badge badge-square">🔷 제곱수</span>
+            <div class="resonance-text">완전제곱수(1, 4, 9, 16, 25...) 연성 시 <strong>추가 방어도</strong>를 획득합니다.</div>
+          </div>
+          <div class="resonance-item">
+            <span class="resonance-badge badge-fib">🌀 피보나치</span>
+            <div class="resonance-text">피보나치 수(1, 2, 3, 5, 8, 13, 21...)를 만들면 <strong>카드 1장 추가 드로우</strong>.</div>
+          </div>
+          <div class="resonance-item">
+            <span class="resonance-badge badge-div">⚡ 약수 타격</span>
+            <div class="resonance-text">적 HP의 약수(&gt;1)로 공격하면 적을 <strong>약화(공격력 -35%)</strong>시킵니다.</div>
+          </div>
+          <div class="resonance-item">
+            <span class="resonance-badge badge-zero">⚖️ 영원소 (=0)</span>
+            <div class="resonance-text">수식 결과값이 0이면 <strong>방어도 +6, 카드 +1, AP +1</strong> 명상 발동!</div>
+          </div>
+        </div>
+
+        <div class="records-strip">
+          <div class="record-box">
+            <div class="record-val">${rec.wins}</div>
+            <div class="record-lbl">클리어 횟수</div>
+          </div>
+          <div class="record-box">
+            <div class="record-val">${rec.totalQed}</div>
+            <div class="record-lbl">누적 Q.E.D.</div>
+          </div>
+          <div class="record-box">
+            <div class="record-val">${rec.bestDamage}</div>
+            <div class="record-lbl">최고 수식 피해</div>
+          </div>
+        </div>
+      </aside>
+    </section>
+  `;
+
+  els.root.querySelectorAll('[data-class-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.selectedClassId = btn.dataset.classId;
+      sfx.clickCard();
+      renderTitle();
+    });
+  });
+
+  const seedEl = document.getElementById('input-seed');
+  seedEl.addEventListener('input', (e) => {
+    state.seedInput = e.target.value;
+  });
+
+  document.getElementById('btn-start-run').addEventListener('click', () => {
+    sfx.qed();
+    startNewRun();
+  });
+
+  document.getElementById('btn-title-guide').addEventListener('click', openGuideModal);
+}
+
+// ==================== MAP SCREEN ====================
+function renderMap() {
+  const r = state.run;
+  const map = r.map;
+  const fm = FLOOR_META[r.floor - 1] || FLOOR_META[0];
+
+  els.root.innerHTML = `
+    <section class="map-screen">
+      <div class="section-banner">
+        <div>
+          <h2>${fm.name}</h2>
+          <p>${fm.subtitle} — 빛나는 노드를 클릭해 경로를 선택하세요.</p>
+        </div>
+        <div class="map-legend">
+          <span>⚔️ 전투</span>
+          <span>💀 정예(유물)</span>
+          <span>❓ 난제</span>
+          <span>🛒 상점</span>
+          <span>🔥 제단</span>
+          <span>👑 보스</span>
+        </div>
+      </div>
+
+      <div class="map-board">
+        <div class="map-columns" id="map-columns">
+          <svg class="map-svg-edges" id="map-svg-edges"></svg>
+          ${map.columns
+            .map((colNodes, cIdx) => `
+              <div class="map-col">
+                <div class="map-col-label">${cIdx === 6 ? 'BOSS' : `STAGE ${cIdx + 1}`}</div>
+                ${colNodes
+                  .map((node) => {
+                    const meta = NODE_META[node.type];
+                    const isAvail = map.availableNodeIds.includes(node.id);
+                    const isCurr = map.currentNodeId === node.id;
+                    const cls = node.visited
+                      ? 'visited'
+                      : isAvail
+                      ? 'available'
+                      : 'locked';
+                    return `
+                      <button
+                        class="map-node ${cls} ${isCurr ? 'current' : ''}"
+                        data-node-id="${node.id}"
+                        ${isAvail ? '' : 'disabled'}
+                      >
+                        <span class="map-node-icon">${meta.icon}</span>
+                        <span class="map-node-name">${meta.label}</span>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            `)
+            .join('')}
+        </div>
+      </div>
+    </section>
+  `;
+
+  els.root.querySelectorAll('[data-node-id]').forEach((btn) => {
+    btn.addEventListener('click', () => enterMapNode(btn.dataset.nodeId));
+  });
+
+  requestAnimationFrame(drawMapEdges);
+}
+
+function drawMapEdges() {
+  const container = document.getElementById('map-columns');
+  const svg = document.getElementById('map-svg-edges');
+  if (!container || !svg || !state.run) return;
+
+  const rect = container.getBoundingClientRect();
+  svg.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
+
+  const lines = [];
+  const map = state.run.map;
+  for (const col of map.columns) {
+    for (const node of col) {
+      const srcEl = container.querySelector(`[data-node-id="${node.id}"]`);
+      if (!srcEl) continue;
+      const sRect = srcEl.getBoundingClientRect();
+      const x1 = sRect.left - rect.left + sRect.width / 2;
+      const y1 = sRect.top - rect.top + sRect.height / 2;
+
+      for (const nextId of node.next) {
+        const dstEl = container.querySelector(`[data-node-id="${nextId}"]`);
+        if (!dstEl) continue;
+        const dRect = dstEl.getBoundingClientRect();
+        const x2 = dRect.left - rect.left + dRect.width / 2;
+        const y2 = dRect.top - rect.top + dRect.height / 2;
+
+        const active =
+          (map.currentNodeId === node.id && map.availableNodeIds.includes(nextId)) ||
+          (node.visited && map.columns.flat().find((n) => n.id === nextId)?.visited);
+
+        lines.push(
+          `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${
+            active ? 'rgba(56, 189, 248, 0.7)' : 'rgba(148, 163, 184, 0.22)'
+          }" stroke-width="${active ? 3 : 2}" stroke-dasharray="${active ? 'none' : '5 5'}" />`
+        );
+      }
+    }
+  }
+  svg.innerHTML = lines.join('');
+}
+
+function findNodeById(map, id) {
+  for (const col of map.columns) {
+    for (const node of col) {
+      if (node.id === id) return node;
+    }
+  }
+  return null;
+}
+
+function advanceNodeAvailability(nodeId) {
+  const map = state.run.map;
+  const node = findNodeById(map, nodeId);
+  if (!node) return;
+  node.visited = true;
+  map.currentNodeId = node.id;
+  map.availableNodeIds = [...node.next];
+}
+
+function enterMapNode(nodeId) {
+  const map = state.run.map;
+  const node = findNodeById(map, nodeId);
+  if (!node) return;
+
+  advanceNodeAvailability(nodeId);
+  sfx.clickOp();
+
+  if (node.type === 'combat' || node.type === 'elite' || node.type === 'boss') {
+    const encIds = pickEncounterIds(state.run.floor, node.type, state.rng);
+    state.combat = createCombatState(state.run, encIds, state.rng, node.type !== 'combat');
+    state.combat.nodeType = node.type;
+    state.tokens = [];
+    state.mode = 'attack';
+    state.screen = 'combat';
+    render();
+  } else if (node.type === 'shop') {
+    state.shopData = generateShopInventory(state.run, state.rng);
+    state.shopRemoveMode = false;
+    state.screen = 'shop';
+    render();
+  } else if (node.type === 'rest') {
+    state.restUpgradeMode = false;
+    state.screen = 'rest';
+    render();
+  } else if (node.type === 'event') {
+    initMysteryEvent();
+    state.screen = 'event';
+    render();
+  }
+}
+
+// ==================== COMBAT SCREEN ====================
+function renderEnemySvg(art, color) {
+  const shapes = {
+    slime: `<circle cx="32" cy="36" r="19" fill="${color}33" stroke="${color}" stroke-width="2.5"/><text x="32" y="42" text-anchor="middle" fill="${color}" font-size="16" font-weight="800">ℙ</text>`,
+    polygon: `<polygon points="32,8 54,22 50,49 14,49 10,22" fill="${color}2b" stroke="${color}" stroke-width="2.5"/><circle cx="32" cy="32" r="6" fill="${color}"/>`,
+    wing: `<path d="M8 28 Q20 10 32 30 Q44 10 56 28 L44 48 L32 38 L20 48 Z" fill="${color}30" stroke="${color}" stroke-width="2.3"/>`,
+    spark: `<polygon points="32,6 38,24 56,26 42,38 46,56 32,46 18,56 22,38 8,26 26,24" fill="${color}2c" stroke="${color}" stroke-width="2.2"/>`,
+    ring: `<circle cx="32" cy="32" r="22" fill="none" stroke="${color}" stroke-width="2.5" stroke-dasharray="6 4"/><circle cx="32" cy="32" r="11" fill="${color}35" stroke="${color}" stroke-width="2"/>`,
+    crown: `<polygon points="10,48 14,18 25,30 32,12 39,30 50,18 54,48" fill="${color}33" stroke="${color}" stroke-width="2.5"/><circle cx="32" cy="38" r="5" fill="${color}"/>`,
+    cube: `<rect x="14" y="14" width="36" height="36" rx="4" fill="${color}29" stroke="${color}" stroke-width="2.5"/><line x1="14" y1="14" x2="50" y2="50" stroke="${color}" stroke-width="1.5"/><line x1="50" y1="14" x2="14" y2="50" stroke="${color}" stroke-width="1.5"/>`,
+    spiral: `<path d="M32 32 m0 -4 a4 4 0 1 1 -4 4 a8 8 0 1 1 8 8 a13 13 0 1 1 -13 -13 a18 18 0 1 1 18 18" fill="none" stroke="${color}" stroke-width="2.4" stroke-linecap="round"/>`,
+    triangle: `<polygon points="32,9 55,51 9,51" fill="${color}2b" stroke="${color}" stroke-width="2.5"/><polygon points="32,24 42,43 22,43" fill="none" stroke="${color}" stroke-width="1.8"/>`
+  };
+  return `<svg width="64" height="64" viewBox="0 0 64 64">${shapes[art] || shapes.polygon}</svg>`;
+}
+
+function renderCombat() {
+  const c = state.combat;
+  const r = state.run;
+  const prev = previewFormula(c, r, state.tokens, state.mode, c.targetIndex);
+  const usedCardIds = new Set(state.tokens.filter((t) => t.type === 'num').map((t) => t.cardId));
+
+  let resultDisplay = '= ?';
+  let subDisplay = '숫자 카드와 연산자를 조합하세요';
+  let resultBoxClass = '';
+  let castBtnClass = state.mode === 'guard' ? 'guard-mode' : '';
+  let castBtnLabel = state.mode === 'guard' ? '🛡️ 방어 연성 [Enter]' : '⚔️ 공격 연성 [Enter]';
+
+  if (state.tokens.length > 0) {
+    if (prev.evalRes && prev.evalRes.valid) {
+      resultDisplay = `= ${prev.evalRes.value}`;
+      if (prev.isZeroMode) {
+        castBtnClass = 'zero-mode';
+        castBtnLabel = '⚖️ 영원소 명상 [Enter]';
+        subDisplay = prev.canCast ? '실드 +6 · 카드 +1 · AP +1' : prev.reason;
+      } else if (!prev.canCast) {
+        resultBoxClass = 'invalid';
+        subDisplay = prev.reason;
+      } else if (state.mode === 'guard') {
+        subDisplay = `방어도 +${prev.shieldGain} 획득`;
+      } else {
+        if (prev.isQED) {
+          resultBoxClass = 'valid-qed';
+          subDisplay = '🎯 Q.E.D. 정확 처치!';
+        } else {
+          subDisplay = `예상 피해 ${prev.finalDamage}`;
+        }
+      }
+    } else {
+      resultBoxClass = 'invalid';
+      resultDisplay = prev.evalRes?.fraction ? `= ${prev.evalRes.fraction}` : '= ✗';
+      subDisplay = prev.evalRes?.error || '수식 미완성';
+    }
+  }
+
+  const badgesHtml = (prev.badges || [])
+    .map((b) => `<span class="resonance-badge ${prev.isQED ? 'badge-qed' : 'badge-prime'}">${b}</span>`)
+    .join('');
+
+  const opKeys = ['+', '-', '*', '/', '%', '^', 'sqrt', '!'].filter((k) => k in c.opCharges);
+
+  els.root.innerHTML = `
+    <section class="combat-screen">
+      <div class="enemies-stage">
+        ${c.enemies
+          .map((e, idx) => {
+            const pct = Math.max(0, Math.round((e.hp / e.maxHp) * 100));
+            const isTarget = idx === c.targetIndex && e.hp > 0;
+            return `
+              <div class="enemy-card ${isTarget ? 'targeted' : ''} ${e.hp <= 0 ? 'dead' : ''}" data-enemy-idx="${idx}">
+                <div class="enemy-top-row">
+                  <div class="enemy-name">${e.name}</div>
+                  <div class="enemy-intent ${e.intent.type === 'compound_attack' ? 'buff' : ''}">
+                    ${e.hp > 0 ? e.intent.label : '처치됨'}
+                  </div>
+                </div>
+                <div class="enemy-visual-row">
+                  <div class="enemy-svg-box">${renderEnemySvg(e.art, e.color)}</div>
+                  <div class="enemy-hp-block">
+                    <div class="enemy-hp-number">
+                      <span>${e.hp}</span>
+                      <span class="enemy-hp-max">/ ${e.maxHp}</span>
+                      ${e.shield > 0 ? `<span class="enemy-shield-tag">🛡️ ${e.shield}</span>` : ''}
+                    </div>
+                    <div class="hp-bar-track"><div class="hp-bar-fill" style="width:${pct}%"></div></div>
+                    <div class="enemy-statuses">
+                      ${e.weakTurns > 0 ? `<span class="status-chip">약화 ${e.weakTurns}턴</span>` : ''}
+                      ${e.vulnTurns > 0 ? `<span class="status-chip">취약 ${e.vulnTurns}턴</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div class="enemy-trait-box">
+                  <strong>${e.traitName}</strong> — ${e.traitDesc}
+                </div>
+              </div>
+            `;
+          })
+          .join('')}
+      </div>
+
+      <!-- Formula Forge -->
+      <div class="forge-panel">
+        <div class="forge-top">
+          <div class="mode-toggle">
+            <button class="mode-btn ${state.mode === 'attack' ? 'active-attack' : ''}" id="mode-attack">⚔️ 공격 연성</button>
+            <button class="mode-btn ${state.mode === 'guard' ? 'active-guard' : ''}" id="mode-guard">🛡️ 방어 연성</button>
+          </div>
+          <div class="player-combat-stats">
+            <span class="stat-pill hp-pill">♥ ${r.hp} / ${r.maxHp}</span>
+            <span class="player-shield-pill">🛡️ 방어도 ${c.playerShield}</span>
+            <span class="ap-pill">⚡ AP ${c.ap} / ${c.maxAp}</span>
+            <span class="pile-badge">턴 ${c.turn}</span>
+          </div>
+        </div>
+
+        <div class="forge-expression-row">
+          <div class="expression-box" id="expression-box">
+            ${
+              state.tokens.length === 0
+                ? `<span class="expr-placeholder">아래 숫자 카드(1~9키)와 연산자를 눌러 수식을 만드세요. [Tab] 공격/방어 전환</span>`
+                : state.tokens
+                    .map((t, i) => {
+                      const label =
+                        t.type === 'num'
+                          ? t.value
+                          : t.type === 'op'
+                          ? OPERATOR_INFO[t.op]?.symbol || t.op
+                          : t.type === 'func'
+                          ? '√('
+                          : t.type === 'postfix'
+                          ? '!'
+                          : t.value;
+                      const cls = t.type === 'num' ? 'num' : t.type === 'paren' ? 'paren' : 'op';
+                      return `<button class="token-chip ${cls}" data-token-idx="${i}" title="클릭하면 이후 토큰 삭제">${label}</button>`;
+                    })
+                    .join('')
+            }
+          </div>
+
+          <div class="result-preview-box ${resultBoxClass}">
+            <div class="result-main">${resultDisplay}</div>
+            <div class="result-sub">${subDisplay}</div>
+          </div>
+        </div>
+
+        <div class="resonance-strip">
+          <div class="resonance-tags">
+            ${badgesHtml || '<span class="result-sub">공명 효과 없음 · 여러 항을 묶어 배율을 높이세요!</span>'}
+          </div>
+          <div class="forge-controls">
+            <button id="btn-undo" class="btn-secondary" ${state.tokens.length === 0 ? 'disabled' : ''}>⌫ 되돌리기</button>
+            <button id="btn-clear" class="btn-secondary" ${state.tokens.length === 0 ? 'disabled' : ''}>비우기</button>
+            <button id="btn-cast" class="btn-cast ${castBtnClass}" ${prev.canCast ? '' : 'disabled'}>${castBtnLabel}</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Operators & Hand -->
+      <div class="deck-workbench">
+        <div class="operator-bar">
+          <div class="operator-buttons">
+            <button class="op-btn" data-paren="(">(</button>
+            <button class="op-btn" data-paren=")">)</button>
+            ${opKeys
+              .map((op) => {
+                const info = OPERATOR_INFO[op];
+                const rem = c.opCharges[op];
+                const disabled = Number.isFinite(rem) && rem <= 0;
+                return `
+                  <button class="op-btn" data-op="${op}" ${disabled ? 'disabled' : ''} title="${info.name}: ${info.desc}">
+                    <span>${info.symbol}</span>
+                    <span class="op-charge">${Number.isFinite(rem) ? rem : '∞'}</span>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+          <div class="pile-actions">
+            <span class="pile-badge">뽑기 ${c.drawPile.length}</span>
+            <span class="pile-badge">버림 ${c.discardPile.length}</span>
+            <button id="btn-end-turn" class="btn-end-turn">턴 종료 [Space]</button>
+          </div>
+        </div>
+
+        <div class="hand-row">
+          ${c.hand
+            .map((card, idx) => {
+              const effVal = card.value + (card.tweakDelta || 0);
+              const used = usedCardIds.has(card.uid);
+              const specialCls =
+                card.kind === 'curse'
+                  ? 'curse-card'
+                  : card.kind === 'prime'
+                  ? 'special-prime'
+                  : card.kind === 'zero'
+                  ? 'special-zero'
+                  : card.flex
+                  ? 'special-flex'
+                  : '';
+              return `
+                <div class="num-card ${specialCls} ${used ? 'used-in-expr' : ''}">
+                  <span class="card-hotkey">${idx + 1}</span>
+                  <span class="card-tag">${card.tag}</span>
+                  <button class="card-value" data-card-uid="${card.uid}" ${used ? 'disabled' : ''}>${effVal}</button>
+                  ${
+                    card.flex && !used
+                      ? `<div class="flex-tweak-row">
+                           <button class="tweak-mini-btn" data-tweak="${card.uid}:-1">-1</button>
+                           <button class="tweak-mini-btn" data-tweak="${card.uid}:1">+1</button>
+                         </div>`
+                      : `<div class="card-note">${card.note || (isPrime(effVal) ? '소수 카드' : '숫자 카드')}</div>`
+                  }
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    </section>
+  `;
+
+  // Event bindings
+  els.root.querySelectorAll('[data-enemy-idx]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const idx = Number(el.dataset.enemyIdx);
+      if (c.enemies[idx] && c.enemies[idx].hp > 0) {
+        c.targetIndex = idx;
+        state.mode = 'attack';
+        renderCombat();
+      }
+    });
+  });
+
+  document.getElementById('mode-attack').addEventListener('click', () => {
+    state.mode = 'attack';
+    renderCombat();
+  });
+  document.getElementById('mode-guard').addEventListener('click', () => {
+    state.mode = 'guard';
+    renderCombat();
+  });
+
+  els.root.querySelectorAll('[data-card-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => addCardToFormula(btn.dataset.cardUid));
+  });
+
+  els.root.querySelectorAll('[data-tweak]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const [uid, deltaStr] = btn.dataset.tweak.split(':');
+      const card = c.hand.find((x) => x.uid === uid);
+      if (card) {
+        const nextDelta = (card.tweakDelta || 0) + Number(deltaStr);
+        if (Math.abs(nextDelta) <= 1) {
+          card.tweakDelta = nextDelta;
+          sfx.clickCard();
+          renderCombat();
+        }
+      }
+    });
+  });
+
+  els.root.querySelectorAll('[data-op]').forEach((btn) => {
+    btn.addEventListener('click', () => addOperatorToFormula(btn.dataset.op));
+  });
+
+  els.root.querySelectorAll('[data-paren]').forEach((btn) => {
+    btn.addEventListener('click', () => addParenToFormula(btn.dataset.paren));
+  });
+
+  els.root.querySelectorAll('[data-token-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.tokenIdx);
+      state.tokens = state.tokens.slice(0, idx);
+      renderCombat();
+    });
+  });
+
+  document.getElementById('btn-undo').addEventListener('click', () => {
+    state.tokens.pop();
+    renderCombat();
+  });
+
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    state.tokens = [];
+    renderCombat();
+  });
+
+  document.getElementById('btn-cast').addEventListener('click', handleCast);
+  document.getElementById('btn-end-turn').addEventListener('click', handleEndTurn);
+}
+
+function addCardToFormula(uid) {
+  const c = state.combat;
+  if (!c) return;
+  const card = c.hand.find((x) => x.uid === uid);
+  if (!card) return;
+  if (state.tokens.some((t) => t.type === 'num' && t.cardId === uid)) return;
+
+  const val = card.value + (card.tweakDelta || 0);
+  const last = state.tokens[state.tokens.length - 1];
+  // Auto-insert '+' if user clicks two numbers consecutively? No, keep explicit or warn:
+  if (last && (last.type === 'num' || (last.type === 'paren' && last.value === ')') || last.type === 'postfix')) {
+    showToast('숫자 사이에 연산자(+, -, × 등)를 먼저 넣으세요.', 'warn');
+    sfx.error();
+    return;
+  }
+
+  state.tokens.push({ type: 'num', value: val, cardId: uid });
+  sfx.clickCard();
+  renderCombat();
+}
+
+function addOperatorToFormula(op) {
+  if (op === 'sqrt') {
+    const last = state.tokens[state.tokens.length - 1];
+    if (last && (last.type === 'num' || (last.type === 'paren' && last.value === ')') || last.type === 'postfix')) {
+      showToast('√( 앞에는 연산자나 여는 괄호가 와야 합니다.', 'warn');
+      sfx.error();
+      return;
+    }
+    state.tokens.push({ type: 'func', op: 'sqrt' });
+  } else if (op === '!') {
+    state.tokens.push({ type: 'postfix', op: '!' });
+  } else {
+    state.tokens.push({ type: 'op', op });
+  }
+  sfx.clickOp();
+  renderCombat();
+}
+
+function addParenToFormula(p) {
+  state.tokens.push({ type: 'paren', value: p });
+  sfx.clickOp();
+  renderCombat();
+}
+
+function handleCast() {
+  const c = state.combat;
+  if (!c || c.finished) return;
+  const res = castFormula(c, state.run, state.tokens, state.mode, c.targetIndex, state.rng);
+  if (!res.ok) {
+    showToast(res.message, 'warn');
+    sfx.error();
+    return;
+  }
+
+  state.tokens = [];
+  if (res.isQED) {
+    sfx.qed();
+    showToast('🎯 Q.E.D. 정확 처치 달성!', 'qed');
+  } else if (state.mode === 'guard' || res.isZero) {
+    sfx.shield();
+  } else {
+    sfx.attack();
+  }
+
+  if (res.events && res.events.length > 1) {
+    showToast(res.events[1], 'good');
+  }
+
+  if (c.finished && c.victory) {
+    onCombatVictory();
+  } else {
+    render();
+  }
+}
+
+function handleEndTurn() {
+  const c = state.combat;
+  if (!c || c.finished) return;
+  state.tokens = [];
+  const res = endPlayerTurn(c, state.run, state.rng);
+  for (const ev of res.events) {
+    if (ev.includes('복리') || ev.includes('저주')) {
+      showToast(ev, 'warn');
+    }
+  }
+  if (res.playerDead) {
+    saveRunRecords(false);
+    state.screen = 'gameover';
+    render();
+  } else {
+    render();
+  }
+}
+
+function onCombatVictory() {
+  const r = state.run;
+  const c = state.combat;
+  r.combatsWon += 1;
+
+  const isBoss = c.nodeType === 'boss';
+  const isElite = c.nodeType === 'elite';
+  const goldReward = isBoss ? 80 : isElite ? 45 : 22 + Math.floor(state.rng() * 12);
+  r.gold += goldReward;
+
+  // Check final floor boss victory!
+  if (isBoss && r.floor >= 3) {
+    saveRunRecords(true);
+    state.screen = 'victory';
+    render();
+    return;
+  }
+
+  const relic = isElite || isBoss ? pickUnownedRelic(r.relics, state.rng) : null;
+  if (relic) {
+    r.relics.push(relic.id);
+  }
+
+  const cardChoices = generateCardRewards(state.rng, 3);
+
+  // Boss also offers an operator rune upgrade
+  let opReward = null;
+  if (isBoss) {
+    const candidates = ['*', '/', '%', '^', 'sqrt', '!'];
+    const unowned = candidates.filter((op) => !(op in r.operators));
+    const chosen = unowned.length > 0 ? unowned[Math.floor(state.rng() * unowned.length)] : '*';
+    opReward = chosen;
+    r.operators[chosen] = (r.operators[chosen] || 0) + 1;
+  }
+
+  state.rewardData = {
+    goldReward,
+    relic,
+    opReward,
+    cardChoices,
+    cardPicked: false,
+    isBoss
+  };
+  state.screen = 'reward';
+  render();
+}
+
+// ==================== REWARD SCREEN ====================
+function renderReward() {
+  const rw = state.rewardData;
+  els.root.innerHTML = `
+    <section class="panel-center">
+      <div class="section-banner">
+        <div>
+          <h2>🏆 증명 완료 — 전투 보상</h2>
+          <p>골드 +${rw.goldReward}를 획득했습니다. 덱에 추가할 숫자 카드를 1장 선택하세요.</p>
+        </div>
+        <button id="btn-reward-continue" class="btn-primary">
+          ${rw.isBoss ? `${state.run.floor + 1}층으로 이동 →` : '던전 지도로 돌아가기 →'}
+        </button>
+      </div>
+
+      ${
+        rw.relic
+          ? `<div class="resonance-item">
+               <span class="resonance-badge badge-qed">${rw.relic.icon} 유물 획득</span>
+               <div class="resonance-text"><strong>${rw.relic.name}</strong> — ${rw.relic.desc}</div>
+             </div>`
+          : ''
+      }
+
+      ${
+        rw.opReward
+          ? `<div class="resonance-item">
+               <span class="resonance-badge badge-prime">연산 룬 각인</span>
+               <div class="resonance-text"><strong>${OPERATOR_INFO[rw.opReward].name} (${OPERATOR_INFO[rw.opReward].symbol})</strong> 사용 횟수 +1!</div>
+             </div>`
+          : ''
+      }
+
+      <div class="choices-grid">
+        ${rw.cardChoices
+          .map(
+            (card, i) => `
+          <button class="choice-card" data-reward-card="${i}" ${rw.cardPicked ? 'disabled' : ''}>
+            <div class="choice-title">
+              <span>숫자 [ ${card.value} ]</span>
+              <span class="badge-mini">${card.tag}</span>
+            </div>
+            <div class="choice-desc">${card.note}</div>
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+
+      ${
+        !rw.cardPicked
+          ? `<button id="btn-skip-card" class="btn-secondary" style="align-self:flex-start">카드 선택 건너뛰기 (+10 골드)</button>`
+          : `<div class="resonance-text" style="color:var(--emerald)">✓ 보상을 수령했습니다. 계속 버튼을 눌러 진행하세요.</div>`
+      }
+    </section>
+  `;
+
+  els.root.querySelectorAll('[data-reward-card]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.rewardCard);
+      const card = rw.cardChoices[idx];
+      if (!card || rw.cardPicked) return;
+      state.run.deck.push({
+        ...card,
+        uid: `rew-${Date.now()}-${Math.floor(state.rng() * 9999)}`
+      });
+      rw.cardPicked = true;
+      sfx.clickCard();
+      showToast(`덱에 숫자 [${card.value}] 카드를 추가했습니다!`, 'good');
+      renderReward();
+    });
+  });
+
+  const skipBtn = document.getElementById('btn-skip-card');
+  if (skipBtn) {
+    skipBtn.addEventListener('click', () => {
+      state.run.gold += 10;
+      rw.cardPicked = true;
+      showToast('보상 카드를 건너뛰고 +10 골드를 얻었습니다.', 'info');
+      renderReward();
+    });
+  }
+
+  document.getElementById('btn-reward-continue').addEventListener('click', () => {
+    if (rw.isBoss) {
+      state.run.floor += 1;
+      state.run.hp = Math.min(state.run.maxHp, state.run.hp + 15);
+      state.run.map = generateFloorMap(state.run.floor, state.rng);
+      showToast(`${state.run.floor}층에 진입했습니다! 체력 +15 회복.`, 'good');
+    }
+    state.screen = 'map';
+    render();
+  });
+}
+
+// ==================== SHOP SCREEN ====================
+function renderShop() {
+  const r = state.run;
+  const s = state.shopData;
+
+  if (state.shopRemoveMode) {
+    els.root.innerHTML = `
+      <section class="panel-center">
+        <div class="section-banner">
+          <div>
+            <h2>덱에서 제거할 카드 선택</h2>
+            <p>불필요한 숫자나 저주 카드를 제거해 덱을 압축하세요. (${s.removePrice} 골드)</p>
+          </div>
+          <button id="btn-cancel-remove" class="btn-secondary">취소</button>
+        </div>
+        <div class="deck-grid">
+          ${r.deck
+            .map(
+              (c, i) => `
+            <button class="choice-card" data-remove-idx="${i}">
+              <div class="deck-mini-val">${c.value}</div>
+              <div class="choice-desc">${c.tag}</div>
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+      </section>
+    `;
+    document.getElementById('btn-cancel-remove').addEventListener('click', () => {
+      state.shopRemoveMode = false;
+      renderShop();
+    });
+    els.root.querySelectorAll('[data-remove-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (r.deck.length <= 5) {
+          showToast('덱은 최소 5장 이상이어야 합니다!', 'warn');
+          return;
+        }
+        const idx = Number(btn.dataset.removeIdx);
+        const removed = r.deck.splice(idx, 1)[0];
+        r.gold -= s.removePrice;
+        s.removeUsed = true;
+        state.shopRemoveMode = false;
+        showToast(`[${removed.value}] 카드를 덱에서 제거했습니다.`, 'good');
+        renderShop();
+      });
+    });
+    return;
+  }
+
+  els.root.innerHTML = `
+    <section class="panel-center">
+      <div class="section-banner">
+        <div>
+          <h2>🛒 데카르트의 좌표 상점</h2>
+          <p>보유 골드: <strong>${r.gold} ◈</strong> — 수식 엔진을 강화하세요.</p>
+        </div>
+        <button id="btn-leave-shop" class="btn-primary">지도로 나가기 →</button>
+      </div>
+
+      <div class="choices-grid">
+        ${s.cards
+          .map(
+            (slot, idx) => `
+          <button class="choice-card" data-buy-card="${idx}" ${slot.sold || r.gold < slot.price ? 'disabled' : ''}>
+            <div class="choice-title">
+              <span>숫자 [ ${slot.item.value} ] (${slot.item.tag})</span>
+              <span class="price-tag">${slot.sold ? '판매됨' : `${slot.price} ◈`}</span>
+            </div>
+            <div class="choice-desc">${slot.item.note}</div>
+          </button>
+        `
+          )
+          .join('')}
+      </div>
+
+      <div class="choices-grid">
+        ${
+          s.relicSlot
+            ? `<button class="choice-card" id="btn-buy-relic" ${s.relicSlot.sold || r.gold < s.relicSlot.price ? 'disabled' : ''}>
+                 <div class="choice-title">
+                   <span>${s.relicSlot.item.icon} ${s.relicSlot.item.name}</span>
+                   <span class="price-tag">${s.relicSlot.sold ? '판매됨' : `${s.relicSlot.price} ◈`}</span>
+                 </div>
+                 <div class="choice-desc">${s.relicSlot.item.desc}</div>
+               </button>`
+            : ''
+        }
+
+        <button class="choice-card" id="btn-buy-op" ${s.opSlot.sold || r.gold < s.opSlot.price ? 'disabled' : ''}>
+          <div class="choice-title">
+            <span>${s.opSlot.info.symbol} ${s.opSlot.info.name} ${s.opSlot.isUnlock ? '해금' : '+1 충전'}</span>
+            <span class="price-tag">${s.opSlot.sold ? '판매됨' : `${s.opSlot.price} ◈`}</span>
+          </div>
+          <div class="choice-desc">${s.opSlot.info.desc}</div>
+        </button>
+
+        <button class="choice-card" id="btn-buy-heal" ${s.healUsed || r.gold < s.healPrice || r.hp >= r.maxHp ? 'disabled' : ''}>
+          <div class="choice-title">
+            <span>♥ 공리 정제수 (HP +20)</span>
+            <span class="price-tag">${s.healUsed ? '사용됨' : `${s.healPrice} ◈`}</span>
+          </div>
+          <div class="choice-desc">체력을 20 회복합니다.</div>
+        </button>
+
+        <button class="choice-card" id="btn-buy-remove" ${s.removeUsed || r.gold < s.removePrice || r.deck.length <= 5 ? 'disabled' : ''}>
+          <div class="choice-title">
+            <span>✂️ 카드 제거</span>
+            <span class="price-tag">${s.removeUsed ? '사용됨' : `${s.removePrice} ◈`}</span>
+          </div>
+          <div class="choice-desc">덱에서 원치 않는 숫자 카드 1장을 제거합니다.</div>
+        </button>
+      </div>
+    </section>
+  `;
+
+  els.root.querySelectorAll('[data-buy-card]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const slot = s.cards[Number(btn.dataset.buyCard)];
+      if (!slot || slot.sold || r.gold < slot.price) return;
+      r.gold -= slot.price;
+      slot.sold = true;
+      r.deck.push({ ...slot.item, uid: `shop-${Date.now()}-${Math.floor(state.rng() * 9999)}` });
+      sfx.clickCard();
+      renderShop();
+    });
+  });
+
+  const relicBtn = document.getElementById('btn-buy-relic');
+  if (relicBtn) {
+    relicBtn.addEventListener('click', () => {
+      if (s.relicSlot.sold || r.gold < s.relicSlot.price) return;
+      r.gold -= s.relicSlot.price;
+      s.relicSlot.sold = true;
+      r.relics.push(s.relicSlot.item.id);
+      sfx.qed();
+      renderShop();
+    });
+  }
+
+  document.getElementById('btn-buy-op').addEventListener('click', () => {
+    if (s.opSlot.sold || r.gold < s.opSlot.price) return;
+    r.gold -= s.opSlot.price;
+    s.opSlot.sold = true;
+    const op = s.opSlot.op;
+    r.operators[op] = (r.operators[op] || 0) + 1;
+    sfx.clickOp();
+    renderShop();
+  });
+
+  document.getElementById('btn-buy-heal').addEventListener('click', () => {
+    if (s.healUsed || r.gold < s.healPrice) return;
+    r.gold -= s.healPrice;
+    s.healUsed = true;
+    r.hp = Math.min(r.maxHp, r.hp + 20);
+    sfx.shield();
+    renderShop();
+  });
+
+  document.getElementById('btn-buy-remove').addEventListener('click', () => {
+    if (s.removeUsed || r.gold < s.removePrice) return;
+    state.shopRemoveMode = true;
+    renderShop();
+  });
+
+  document.getElementById('btn-leave-shop').addEventListener('click', () => {
+    state.screen = 'map';
+    render();
+  });
+}
+
+// ==================== REST ALTAR SCREEN ====================
+function renderRest() {
+  const r = state.run;
+  if (state.restUpgradeMode) {
+    els.root.innerHTML = `
+      <section class="panel-center">
+        <div class="section-banner">
+          <div>
+            <h2>연마할 숫자 카드 선택</h2>
+            <p>선택한 카드에 <strong>유연 ±1</strong> 속성을 부여하고 숫자를 +1 강화합니다.</p>
+          </div>
+          <button id="btn-cancel-upgrade" class="btn-secondary">뒤로</button>
+        </div>
+        <div class="deck-grid">
+          ${r.deck
+            .map(
+              (c, i) => `
+            <button class="choice-card" data-upg-idx="${i}">
+              <div class="deck-mini-val">${c.value} → ${c.value + 1}</div>
+              <div class="choice-desc">${c.tag} · 유연 ±1 부여</div>
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+      </section>
+    `;
+    document.getElementById('btn-cancel-upgrade').addEventListener('click', () => {
+      state.restUpgradeMode = false;
+      renderRest();
+    });
+    els.root.querySelectorAll('[data-upg-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const card = r.deck[Number(btn.dataset.upgIdx)];
+        if (card) {
+          card.value += 1;
+          card.flex = true;
+          card.tag = '유연 ±1';
+          card.kind = 'flex';
+          sfx.qed();
+          showToast(`숫자 카드가 [${card.value} · 유연 ±1]로 연마되었습니다!`, 'good');
+          state.screen = 'map';
+          render();
+        }
+      });
+    });
+    return;
+  }
+
+  const healAmt = Math.round(r.maxHp * 0.35);
+  els.root.innerHTML = `
+    <section class="panel-center">
+      <div class="section-banner">
+        <div>
+          <h2>🔥 증명의 제단</h2>
+          <p>잠시 숨을 고르며 체력을 회복하거나 수식을 연마하세요.</p>
+        </div>
+      </div>
+
+      <div class="choices-grid">
+        <button class="choice-card" id="btn-rest-heal">
+          <div class="choice-title"><span>♥ 정리 회복</span><span class="price-tag">+${healAmt} HP</span></div>
+          <div class="choice-desc">최대 체력의 35%만큼 체력을 회복합니다.</div>
+        </button>
+
+        <button class="choice-card" id="btn-rest-upgrade">
+          <div class="choice-title"><span>✨ 숫자 연마</span><span class="price-tag">카드 강화</span></div>
+          <div class="choice-desc">덱의 숫자 카드 1장을 선택해 값 +1 및 유연(±1) 특성을 부여합니다.</div>
+        </button>
+
+        <button class="choice-card" id="btn-rest-op">
+          <div class="choice-title"><span>× 곱셈 룬 연성</span><span class="price-tag">× 충전 +1</span></div>
+          <div class="choice-desc">매 턴 사용할 수 있는 곱셈(×) 룬의 횟수를 영구히 +1 늘립니다.</div>
+        </button>
+      </div>
+    </section>
+  `;
+
+  document.getElementById('btn-rest-heal').addEventListener('click', () => {
+    r.hp = Math.min(r.maxHp, r.hp + healAmt);
+    sfx.shield();
+    showToast(`체력이 +${healAmt} 회복되었습니다.`, 'good');
+    state.screen = 'map';
+    render();
+  });
+
+  document.getElementById('btn-rest-upgrade').addEventListener('click', () => {
+    state.restUpgradeMode = true;
+    renderRest();
+  });
+
+  document.getElementById('btn-rest-op').addEventListener('click', () => {
+    r.operators['*'] = (r.operators['*'] || 0) + 1;
+    sfx.clickOp();
+    showToast('곱셈(×) 룬 충전량이 영구적으로 +1 증가했습니다!', 'good');
+    state.screen = 'map';
+    render();
+  });
+}
+
+// ==================== MYSTERY EVENTS ====================
+function initMysteryEvent() {
+  const tpl = MYSTERY_EVENTS[Math.floor(state.rng() * MYSTERY_EVENTS.length)];
+  const ev = { ...tpl, resolved: false, outcomeText: '' };
+
+  if (tpl.id === 'monty_hall') {
+    ev.prizeDoor = Math.floor(state.rng() * 3);
+    ev.phase = 'pick'; // pick -> reveal -> done
+    ev.pickedDoor = null;
+    ev.revealedDoor = null;
+  } else if (tpl.id === 'goldbach_oracle') {
+    const targets = [14, 16, 18, 20, 22, 24, 28, 30];
+    ev.targetEven = targets[Math.floor(state.rng() * targets.length)];
+    ev.selectedNums = [];
+    // Generate candidate pool guaranteeing at least one valid prime pair summing to targetEven
+    let p1 = 3;
+    while (!isPrime(p1) || !isPrime(ev.targetEven - p1)) p1 += 2;
+    const p2 = ev.targetEven - p1;
+    const pool = new Set([p1, p2, 4, 6, 9, 15, 2, 5, 7, 11, 13, 17, 19]);
+    ev.candidates = [...pool].filter((n) => n < ev.targetEven).slice(0, 8).sort((a, b) => a - b);
+  }
+  state.eventData = ev;
+}
+
+function renderEvent() {
+  const ev = state.eventData;
+  const r = state.run;
+
+  if (ev.id === 'monty_hall') {
+    els.root.innerHTML = `
+      <section class="panel-center">
+        <div class="section-banner">
+          <div>
+            <h2>${ev.icon} ${ev.title}</h2>
+            <p>${ev.desc}</p>
+          </div>
+        </div>
+
+        <div class="doors-row">
+          ${[0, 1, 2]
+            .map((d) => {
+              const isPicked = ev.pickedDoor === d;
+              const isGoat = ev.revealedDoor === d || (ev.phase === 'done' && d !== ev.prizeDoor);
+              const isWin = ev.phase === 'done' && d === ev.prizeDoor;
+              return `
+                <button class="door-card ${isPicked ? 'picked' : ''} ${isGoat ? 'goat' : ''} ${isWin ? 'win' : ''}"
+                  data-door="${d}" ${ev.phase !== 'pick' ? 'disabled' : ''}>
+                  <span style="font-size:2rem">${isGoat ? '🐐' : isWin ? '🏆' : '🚪'}</span>
+                  <span>문 ${d + 1}</span>
+                  <span class="choice-desc">${isPicked ? '선택됨' : ev.revealedDoor === d ? '염소 공개!' : ''}</span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+
+        ${
+          ev.phase === 'reveal'
+            ? `<div class="title-actions">
+                 <button id="btn-mh-stay" class="btn-secondary">문 ${ev.pickedDoor + 1} 유지하기 (확률 1/3)</button>
+                 <button id="btn-mh-switch" class="btn-primary">다른 닫힌 문으로 바꾸기 (확률 2/3)</button>
+               </div>`
+            : ''
+        }
+
+        ${
+          ev.phase === 'done'
+            ? `<div class="resonance-item"><div class="resonance-text">${ev.outcomeText}</div></div>
+               <button id="btn-event-leave" class="btn-primary" style="align-self:flex-start">지도로 돌아가기 →</button>`
+            : ''
+        }
+      </section>
+    `;
+
+    els.root.querySelectorAll('[data-door]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = Number(btn.dataset.door);
+        ev.pickedDoor = d;
+        const goats = [0, 1, 2].filter((x) => x !== d && x !== ev.prizeDoor);
+        ev.revealedDoor = goats[Math.floor(state.rng() * goats.length)];
+        ev.phase = 'reveal';
+        sfx.clickCard();
+        renderEvent();
+      });
+    });
+
+    const resolveMH = (switched) => {
+      if (switched) {
+        ev.pickedDoor = [0, 1, 2].find((x) => x !== ev.pickedDoor && x !== ev.revealedDoor);
+      }
+      ev.phase = 'done';
+      if (ev.pickedDoor === ev.prizeDoor) {
+        const relic = pickUnownedRelic(r.relics, state.rng);
+        if (relic) {
+          r.relics.push(relic.id);
+          ev.outcomeText = `🎉 확률의 승리! 유물 [${relic.icon} ${relic.name}]을 획득했습니다!`;
+        } else {
+          r.gold += 55;
+          ev.outcomeText = '🎉 확률의 승리! +55 골드를 획득했습니다!';
+        }
+        sfx.qed();
+      } else {
+        r.gold += 10;
+        ev.outcomeText = '🐐 염소가 나왔습니다... 그래도 위로금 +10 골드를 챙겼습니다.';
+        sfx.error();
+      }
+      renderEvent();
+    };
+
+    document.getElementById('btn-mh-stay')?.addEventListener('click', () => resolveMH(false));
+    document.getElementById('btn-mh-switch')?.addEventListener('click', () => resolveMH(true));
+    document.getElementById('btn-event-leave')?.addEventListener('click', () => {
+      state.screen = 'map';
+      render();
+    });
+    return;
+  }
+
+  if (ev.id === 'goldbach_oracle') {
+    els.root.innerHTML = `
+      <section class="panel-center">
+        <div class="section-banner">
+          <div>
+            <h2>${ev.icon} ${ev.title}</h2>
+            <p>${ev.desc}</p>
+          </div>
+        </div>
+        <div class="resonance-item">
+          <span class="resonance-badge badge-qed">목표 짝수: ${ev.targetEven}</span>
+          <div class="resonance-text">아래 수 중 <strong>두 개의 소수(Prime)</strong>를 골라 합이 <strong>${ev.targetEven}</strong>이 되게 하세요.</div>
+        </div>
+
+        <div class="choices-grid" style="grid-template-columns:repeat(auto-fit,minmax(90px,1fr))">
+          ${ev.candidates
+            .map((num) => {
+              const picked = ev.selectedNums.includes(num);
+              return `
+                <button class="choice-card ${picked ? 'selected' : ''}" data-gb-num="${num}" ${ev.resolved ? 'disabled' : ''}>
+                  <div class="deck-mini-val" style="color:${picked ? 'var(--cyan)' : 'inherit'}">${num}</div>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+
+        ${
+          ev.resolved
+            ? `<div class="resonance-item"><div class="resonance-text">${ev.outcomeText}</div></div>
+               <button id="btn-event-leave" class="btn-primary" style="align-self:flex-start">지도로 돌아가기 →</button>`
+            : `<button id="btn-gb-submit" class="btn-primary" ${ev.selectedNums.length !== 2 ? 'disabled' : ''} style="align-self:flex-start">
+                 신탁에 제출 (${ev.selectedNums.join(' + ') || '?'})
+               </button>`
+        }
+      </section>
+    `;
+
+    els.root.querySelectorAll('[data-gb-num]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const val = Number(btn.dataset.gbNum);
+        if (ev.selectedNums.includes(val)) {
+          ev.selectedNums = ev.selectedNums.filter((x) => x !== val);
+        } else if (ev.selectedNums.length < 2) {
+          ev.selectedNums.push(val);
+        }
+        sfx.clickCard();
+        renderEvent();
+      });
+    });
+
+    document.getElementById('btn-gb-submit')?.addEventListener('click', () => {
+      const [a, b] = ev.selectedNums;
+      ev.resolved = true;
+      if (isPrime(a) && isPrime(b) && a + b === ev.targetEven) {
+        r.gold += 35;
+        r.hp = Math.min(r.maxHp, r.hp + 12);
+        ev.outcomeText = `✨ 증명 성공! ${a} + ${b} = ${ev.targetEven} (둘 다 소수). 골드 +35 및 체력 +12 회복!`;
+        sfx.qed();
+      } else {
+        ev.outcomeText = `❌ 증명 실패 (${a} + ${b} = ${a + b}, 소수 조건 불충족). 보상을 얻지 못했습니다.`;
+        sfx.error();
+      }
+      renderEvent();
+    });
+
+    document.getElementById('btn-event-leave')?.addEventListener('click', () => {
+      state.screen = 'map';
+      render();
+    });
+    return;
+  }
+
+  // Zeno or Kelly
+  els.root.innerHTML = `
+    <section class="panel-center">
+      <div class="section-banner">
+        <div>
+          <h2>${ev.icon} ${ev.title}</h2>
+          <p>${ev.desc}</p>
+        </div>
+      </div>
+
+      ${
+        ev.resolved
+          ? `<div class="resonance-item"><div class="resonance-text">${ev.outcomeText}</div></div>
+             <button id="btn-event-leave" class="btn-primary" style="align-self:flex-start">지도로 돌아가기 →</button>`
+          : ev.id === 'zeno_paradox'
+          ? `<div class="choices-grid">
+               <button class="choice-card" id="btn-zeno-accept">
+                 <div class="choice-title"><span>🏹 체력 절반 바치기 (-${Math.floor(r.hp / 2)} HP)</span></div>
+                 <div class="choice-desc">최대 체력 +5 및 랜덤 공리 유물 1개 획득!</div>
+               </button>
+               <button class="choice-card" id="btn-zeno-skip">
+                 <div class="choice-title"><span>지나치기</span></div>
+                 <div class="choice-desc">체력을 보존하고 +12 골드를 줍습니다.</div>
+               </button>
+             </div>`
+          : `<div class="choices-grid">
+               <button class="choice-card" id="btn-kelly-bet">
+                 <div class="choice-title"><span>🎲 골드 50% 베팅 (${Math.floor(r.gold * 0.5)} ◈)</span></div>
+                 <div class="choice-desc">60% 확률로 베팅액의 2배를 얻습니다!</div>
+               </button>
+               <button class="choice-card" id="btn-kelly-skip">
+                 <div class="choice-title"><span>안전하게 떠나기</span></div>
+                 <div class="choice-desc">체력을 +6 회복하고 떠납니다.</div>
+               </button>
+             </div>`
+      }
+    </section>
+  `;
+
+  document.getElementById('btn-zeno-accept')?.addEventListener('click', () => {
+    const cost = Math.floor(r.hp / 2);
+    r.hp = Math.max(1, r.hp - cost);
+    r.maxHp += 5;
+    const relic = pickUnownedRelic(r.relics, state.rng);
+    if (relic) {
+      r.relics.push(relic.id);
+      ev.outcomeText = `🏹 체력 ${cost}을 바치고 최대 체력 +5, 유물 [${relic.icon} ${relic.name}]을 얻었습니다!`;
+    } else {
+      r.gold += 60;
+      ev.outcomeText = `🏹 체력 ${cost}을 바치고 최대 체력 +5 및 +60 골드를 얻었습니다!`;
+    }
+    ev.resolved = true;
+    sfx.qed();
+    renderEvent();
+  });
+
+  document.getElementById('btn-zeno-skip')?.addEventListener('click', () => {
+    r.gold += 12;
+    ev.outcomeText = '안전하게 제단을 지나치며 +12 골드를 획득했습니다.';
+    ev.resolved = true;
+    renderEvent();
+  });
+
+  document.getElementById('btn-kelly-bet')?.addEventListener('click', () => {
+    const bet = Math.floor(r.gold * 0.5);
+    ev.resolved = true;
+    if (state.rng() < 0.6) {
+      r.gold += bet;
+      ev.outcomeText = `🎲 승리! +${bet} 골드를 획득했습니다!`;
+      sfx.qed();
+    } else {
+      r.gold -= bet;
+      ev.outcomeText = `🎲 패배... ${bet} 골드를 잃었습니다.`;
+      sfx.error();
+    }
+    renderEvent();
+  });
+
+  document.getElementById('btn-kelly-skip')?.addEventListener('click', () => {
+    r.hp = Math.min(r.maxHp, r.hp + 6);
+    ev.outcomeText = '도박장을 떠나며 휴식을 취해 체력 +6을 회복했습니다.';
+    ev.resolved = true;
+    renderEvent();
+  });
+
+  document.getElementById('btn-event-leave')?.addEventListener('click', () => {
+    state.screen = 'map';
+    render();
+  });
+}
+
+// ==================== VICTORY / GAMEOVER ====================
+function renderEnding(won) {
+  const r = state.run;
+  els.root.innerHTML = `
+    <section class="panel-center" style="text-align:center; align-items:center">
+      <div style="font-size:3rem">${won ? '🏆' : '💀'}</div>
+      <h2 style="margin:0;font-size:1.8rem">${won ? 'Q.E.D. — 무한의 첨탑 정복!' : '증명 실패 — 던전에서 쓰러졌습니다'}</h2>
+      <p style="color:var(--text-muted);max-width:52ch">
+        ${
+          won
+            ? '모든 수학적 시련과 복리 리치 Ω를 물리치고 완벽한 정리를 증명했습니다!'
+            : `${r.floor}층에서 체력이 다했습니다. 새로운 시드와 전략으로 다시 증명해 보세요.`
+        }
+      </p>
+      <div class="records-strip" style="width:100%;max-width:520px">
+        <div class="record-box"><div class="record-val">${r.floor}층</div><div class="record-lbl">도달 층</div></div>
+        <div class="record-box"><div class="record-val">${r.totalQedKills}</div><div class="record-lbl">Q.E.D. 처치</div></div>
+        <div class="record-box"><div class="record-val">${r.bestDamage}</div><div class="record-lbl">최고 수식 피해</div></div>
+      </div>
+      <div class="title-actions">
+        <button id="btn-retry-title" class="btn-primary">타이틀로 돌아가기</button>
+      </div>
+    </section>
+  `;
+  document.getElementById('btn-retry-title').addEventListener('click', () => {
+    state.screen = 'title';
+    render();
+  });
+}
+
+// ==================== MODALS (DECK & GUIDE) ====================
+function openModal(html) {
+  state.modalOpen = true;
+  els.modalCard.innerHTML = html;
+  els.modalOverlay.classList.remove('hidden');
+  els.modalCard.querySelector('[data-close-modal]')?.addEventListener('click', closeModal);
+}
+
+function closeModal() {
+  state.modalOpen = false;
+  els.modalOverlay.classList.add('hidden');
+}
+
+function openDeckModal() {
+  if (!state.run) return;
+  const sorted = [...state.run.deck].sort((a, b) => a.value - b.value);
+  openModal(`
+    <div class="modal-header">
+      <h3>🃏 현재 숫자 덱 (${sorted.length}장)</h3>
+      <button class="hud-btn" data-close-modal>닫기</button>
+    </div>
+    <div class="deck-grid">
+      ${sorted
+        .map(
+          (c) => `
+        <div class="deck-mini-card">
+          <div class="deck-mini-val">${c.value}</div>
+          <div style="font-size:0.75rem;color:var(--cyan)">${c.tag}</div>
+          <div style="font-size:0.7rem;color:var(--text-muted)">${c.note || ''}</div>
+        </div>
+      `
+        )
+        .join('')}
+    </div>
+  `);
+}
+
+function openGuideModal() {
+  openModal(`
+    <div class="modal-header">
+      <h3>📐 수학 공명 도감 & 단축키</h3>
+      <button class="hud-btn" data-close-modal>닫기</button>
+    </div>
+    <div class="resonance-preview-list">
+      <div class="resonance-item">
+        <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
+        <div class="resonance-text">공격 수식 결과가 적 현재 HP와 정확히 같으면 방어 무시 즉사 + 골드 보너스!</div>
+      </div>
+      <div class="resonance-item">
+        <span class="resonance-badge badge-prime">✨ 소수 (Prime)</span>
+        <div class="resonance-text">2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37... → 방어 관통 & 피해 ×1.25</div>
+      </div>
+      <div class="resonance-item">
+        <span class="resonance-badge badge-square">🔷 완전제곱수</span>
+        <div class="resonance-text">1, 4, 9, 16, 25, 36, 49, 64... → 방어도 추가 획득</div>
+      </div>
+      <div class="resonance-item">
+        <span class="resonance-badge badge-fib">🌀 피보나치</span>
+        <div class="resonance-text">1, 2, 3, 5, 8, 13, 21, 34, 55, 89... → 카드 1장 드로우 (턴당 최대 2회)</div>
+      </div>
+      <div class="resonance-item">
+        <span class="resonance-badge badge-div">⚡ 약수 타격</span>
+        <div class="resonance-text">적 HP의 약수(&gt;1)로 공격하면 적에게 약화(공격력 -35%) 부여</div>
+      </div>
+      <div class="resonance-item">
+        <span class="resonance-badge badge-zero">⚖️ 영원소 (=0)</span>
+        <div class="resonance-text">수식 결과 = 0 달성 시 방어도 +6, AP +1, 카드 +1 드로우 (턴당 1회)</div>
+      </div>
+      <div class="resonance-item">
+        <span class="resonance-badge badge-prime">⌨️ 단축키</span>
+        <div class="resonance-text"><code>1~9</code> 카드 선택 · <code>+ - * / % ^ ( ) !</code> 연산자 · <code>Tab</code> 공격/방어 전환 · <code>Enter</code> 발동 · <code>Backspace</code> 취소 · <code>Space</code> 턴 종료</div>
+      </div>
+    </div>
+  `);
+}
+
+// Global HUD & Keyboard bindings
+els.btnDeck.addEventListener('click', openDeckModal);
+els.btnGuide.addEventListener('click', openGuideModal);
+els.btnSound.addEventListener('click', () => {
+  sfx.enabled = !sfx.enabled;
+  els.btnSound.textContent = sfx.enabled ? '🔊' : '🔇';
+});
+els.btnMenu.addEventListener('click', () => {
+  state.screen = 'title';
+  state.combat = null;
+  render();
+});
+els.hudSeedBtn.addEventListener('click', () => {
+  if (state.run?.seed && navigator.clipboard) {
+    navigator.clipboard.writeText(state.run.seed).catch(() => {});
+    showToast(`시드 [${state.run.seed}] 복사됨`, 'info');
+  }
+});
+els.modalOverlay.addEventListener('click', (e) => {
+  if (e.target === els.modalOverlay) closeModal();
+});
+
+window.addEventListener('resize', () => {
+  if (state.screen === 'map') drawMapEdges();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (state.modalOpen) {
+    if (e.key === 'Escape') closeModal();
+    return;
+  }
+  if (state.screen !== 'combat' || !state.combat) return;
+
+  if (e.key >= '1' && e.key <= '9') {
+    const idx = Number(e.key) - 1;
+    const card = state.combat.hand[idx];
+    if (card) addCardToFormula(card.uid);
+  } else if (['+', '-', '*', '/', '%', '^', '!'].includes(e.key)) {
+    if (e.key in state.combat.opCharges) addOperatorToFormula(e.key);
+  } else if (e.key === '(' || e.key === ')') {
+    addParenToFormula(e.key);
+  } else if (e.key === 'Backspace') {
+    e.preventDefault();
+    state.tokens.pop();
+    renderCombat();
+  } else if (e.key === 'Escape') {
+    state.tokens = [];
+    renderCombat();
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    state.mode = state.mode === 'attack' ? 'guard' : 'attack';
+    renderCombat();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    handleCast();
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    handleEndTurn();
+  }
+});
+
+// Boot
+render();
