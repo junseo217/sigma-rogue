@@ -1,6 +1,6 @@
 // Procedural Floor Map Generator, Shop & Reward Generators
 
-import { RELICS, SPECIAL_CARDS_POOL, OPERATOR_INFO, FLOOR_ENCOUNTER_POOLS } from './gameData.js';
+import { RELICS, SPECIAL_CARDS_POOL, CURSED_CARDS_POOL, OPERATOR_INFO, FLOOR_ENCOUNTER_POOLS } from './gameData.js';
 
 export const NODE_META = {
   combat: { icon: '⚔️', label: '일반 전투' },
@@ -133,7 +133,8 @@ export function generateCardRewards(rng, count = 3) {
   const picked = [];
   for (let i = 0; i < count && pool.length > 0; i++) {
     const idx = Math.floor(rng() * pool.length);
-    const tpl = pool.splice(idx, 1)[0];
+    const cursed = rng() < 0.035 && !picked.some(c=>c.curse);
+    const tpl = cursed ? CURSED_CARDS_POOL[Math.floor(rng()*CURSED_CARDS_POOL.length)] : pool.splice(idx, 1)[0];
     picked.push({ ...tpl });
   }
   return picked;

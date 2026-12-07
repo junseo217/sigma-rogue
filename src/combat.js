@@ -1,6 +1,7 @@
 // Tactical Mathematical Combat Engine
 
 import { ENEMY_TEMPLATES } from './gameData.js';
+import { planEffects, applyEffectPlan } from './effects.js';
 import {
   evaluateTokens,
   analyzeFormulaContext,
@@ -97,6 +98,7 @@ export function createCombatState(runState, encounterIds, rng, isEliteOrBoss = f
     gaussUsedThisTurn: false,
     zeroUsedThisTurn: false,
     fibDrawCountThisTurn: 0,
+    effectUsed:[],effectWatches:[],turnOps:[],lastResult:null,nextDraw:0,nextAp:0,nextAttack:0,
     isEliteOrBoss,
     finished: false,
     victory: false,
@@ -140,6 +142,9 @@ export function drawCards(combat, count, rng) {
 
 export function previewFormula(combat, runState, tokens, mode, targetIndex) {
   const evalRes = evaluateTokens(tokens);
+  const nums=tokens.filter(t=>t.type==='num');
+  const cards=nums.map(t=>combat.hand.find(c=>c.uid===t.cardId));
+  if(combat.finished||cards.some((card,i)=>!card||card.value+(card.tweakDelta||0)!==nums[i].value)||new Set(nums.map(t=>t.cardId)).size!==nums.length)return {canCast:false,evalRes,reason:'현재 손패의 숫자 카드를 한 번씩만 사용하세요'};
   if (!evalRes.valid) {
     return {
       canCast: false,
@@ -171,16 +176,17 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
   const targetHp = target && target.hp > 0 ? target.hp : 0;
   const ctx = analyzeFormulaContext(tokens, evalRes, targetHp);
 
-  // Special = 0 equilibrium
-  if (ctx.isZero) {
+  const plan=planEffects(combat,runState,ctx,mode,cards);
+  if (ctx.isZero && runState.relics.includes('zero_stone') && !combat.zeroUsedThisTurn && !plan.penalty) {
     return {
       canCast: !combat.zeroUsedThisTurn,
       evalRes,
       ctx,
       isZeroMode: true,
+      plan,
       zeroShield: 6,
       reason: combat.zeroUsedThisTurn ? '영원소 명상은 턴당 1회만 가능합니다' : null,
-      badges: ['⚖️ 영원소 (=0): 방어도 +6 · 카드 +1 · AP +1']
+      badges: ['⚖️ 영원소 (=0): 방어도 +6 · 카드 +1 · AP +1',...plan.badges]
     };
   }
 
@@ -194,29 +200,24 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
   }
 
   if (mode === 'guard') {
-    let shieldGain = Math.max(2, Math.ceil(ctx.value * 0.65));
+    let shieldGain = ctx.value===0?0:Math.max(2, Math.ceil(ctx.value * 0.65));
     const badges = [`방어 변환: ${ctx.value} → +${shieldGain}`];
-    if (ctx.isSquare) {
-      shieldGain += 5;
-      badges.push('🔷 완전제곱수 (+5)');
-    }
     if (runState.relics.includes('pythagoras_tablet') && ctx.isSquare) {
       shieldGain += 6;
       badges.push('📐 피타고라스 (+6)');
     }
-    if (ctx.isEven) {
+    if (ctx.isEven && runState.relics.includes('even_buckle')) {
       shieldGain += 2;
       badges.push('짝수 (+2)');
     }
-    if (runState.relics.includes('euler_identity') && ctx.hasZeroAndOne) {
-      shieldGain += 10;
-      badges.push('ℯ 오일러 (+10 & 드로우)');
-    }
+    shieldGain=Math.max(0,shieldGain-plan.penalty);
+    badges.push(...plan.badges);
     return {
       canCast: true,
       evalRes,
       ctx,
       shieldGain,
+      plan,
       badges
     };
   }
@@ -226,17 +227,21 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
     return { canCast: false, evalRes, ctx, reason: '공격할 대상을 선택하세요' };
   }
 
-  const dmgInfo = calculateAttackDamage(ctx, target, runState, combat.turn);
+  const dmgInfo = calculateAttackDamage({...ctx,isQED:ctx.isQED&&!plan.penalty}, target, runState, combat.turn);
+  if(!dmgInfo.isQED)dmgInfo.finalDamage=Math.max(0,dmgInfo.finalDamage+plan.damage+(combat.nextAttack||0)-plan.penalty);
+  if(combat.nextAttack)dmgInfo.badges.push('공수 연계 +'+combat.nextAttack);
+  dmgInfo.badges.push(...plan.badges);
   return {
     canCast: true,
     evalRes,
     ctx,
-    ...dmgInfo
+    ...dmgInfo,
+    plan
   };
 }
 
 export function calculateAttackDamage(ctx, enemy, runState, turnNumber) {
-  if (ctx.isQED) {
+  if (ctx.isQED && runState.relics.includes('qed_seal')) {
     return {
       finalDamage: enemy.hp + enemy.shield,
       piercesShield: true,
@@ -253,7 +258,7 @@ export function calculateAttackDamage(ctx, enemy, runState, turnNumber) {
     badges.push(`${ctx.termCount}항 ×${ctx.termMultiplier}`);
   }
 
-  if (ctx.isPrime) {
+  if (ctx.isPrime && runState.relics.includes('prime_blade')) {
     dmg *= 1.25;
     piercesShield = true;
     badges.push('✨ 소수 (관통 · ×1.25)');
@@ -343,18 +348,10 @@ export function calculateAttackDamage(ctx, enemy, runState, turnNumber) {
     badges.push('취약 (×1.5)');
   }
 
-  if (ctx.isDivisor) {
-    badges.push('⚡ 약수 타격 (적 약화)');
-  }
-  if (ctx.isSquare) {
-    badges.push('🔷 제곱수 (실드 획득)');
-  }
-  if (ctx.isFibonacci) {
-    badges.push('🌀 피보나치 (드로우)');
-  }
+  if(ctx.isDivisor&&(runState.relics.includes('divisor_chain')||enemy.traitType==='divisor_stun'))badges.push('⚡ 약수 타격');
 
   return {
-    finalDamage: Math.max(1, Math.round(dmg)),
+    finalDamage: Math.max(0, Math.round(dmg)),
     piercesShield,
     isQED: false,
     badges
@@ -390,6 +387,10 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
 
   const { ctx } = preview;
   const events = [];
+  if(mode==='attack'&&!preview.isZeroMode)combat.nextAttack=0;
+  applyEffectPlan(combat,preview.plan,rng,drawCards);
+  combat.lastResult=ctx.value;combat.turnOps=[...new Set([...combat.turnOps,...ctx.opsUsed])];
+  events.push(...preview.plan.badges);
 
   // Shared relic triggers
   if (runState.relics.includes('gauss_sequence') && ctx.hasConsecutive && !combat.gaussUsedThisTurn) {
@@ -404,11 +405,9 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
     events.push('ℯ 오일러 항등식: 방어도 +10, 카드 1장 드로우!');
   }
 
-  if (ctx.isFibonacci && combat.fibDrawCountThisTurn < 2) {
+  if (ctx.isFibonacci && runState.relics.includes('golden_compass') && combat.fibDrawCountThisTurn < 2) {
     combat.fibDrawCountThisTurn += 1;
-    drawCards(combat, 1, rng);
-    events.push('🌀 피보나치 공명: 카드 1장 드로우!');
-    if (runState.relics.includes('golden_compass')) {
+    {
       runState.hp = Math.min(runState.maxHp, runState.hp + 3);
       events.push('🌀 황금비 나침반: 체력 +3 회복!');
     }
@@ -461,15 +460,15 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
     runState.bestDamage = Math.max(runState.bestDamage, preview.finalDamage);
 
     if (enemy.hp > 0) {
-      if (ctx.isDivisor) {
+      if (ctx.isDivisor && (runState.relics.includes('divisor_chain')||enemy.traitType==='divisor_stun')) {
         enemy.weakTurns = Math.max(enemy.weakTurns, 2);
         if (enemy.traitType === 'divisor_stun') {
           enemy.vulnTurns = Math.max(enemy.vulnTurns, 2);
         }
         events.push(`⚡ 약수 타격: ${enemy.name} 약화 부여!`);
       }
-      if (ctx.isSquare) {
-        const bonusShield = Math.max(3, Math.round(Math.sqrt(ctx.value)) * 2) + (runState.relics.includes('pythagoras_tablet') ? 6 : 0);
+      if (ctx.isSquare && runState.relics.includes('pythagoras_tablet')) {
+        const bonusShield = 6;
         combat.playerShield += bonusShield;
         events.push(`🔷 완전제곱수 공명: 방어도 +${bonusShield}`);
       }
@@ -567,7 +566,8 @@ export function endPlayerTurn(combat, runState, rng) {
   // Advance turn
   combat.turn += 1;
   combat.playerShield = 0;
-  combat.ap = combat.maxAp;
+  combat.ap = combat.maxAp + combat.nextAp;
+  combat.nextAp=0;combat.nextAttack=0;combat.effectUsed=[];combat.effectWatches=[];combat.turnOps=[];combat.lastResult=null;
   combat.opCharges = resetOpCharges(runState);
   combat.gaussUsedThisTurn = false;
   combat.zeroUsedThisTurn = false;
@@ -579,7 +579,8 @@ export function endPlayerTurn(combat, runState, rng) {
     }
   }
 
-  const drawCount = 5 + (runState.relics.includes('pascal_prism') ? 1 : 0);
+  const drawCount = 5 + (runState.relics.includes('pascal_prism') ? 1 : 0) + combat.nextDraw;
+  combat.nextDraw=0;
   drawCards(combat, drawCount, rng);
 
   return { playerDead: false, events };

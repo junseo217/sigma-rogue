@@ -118,7 +118,7 @@ test('combat engine handles QED kills, guard mode, zero equilibrium, and enemy t
       kind: 'standard'
     })),
     operators: { '+': Infinity, '-': Infinity, '*': 1, '/': 1 },
-    relics: ['abacus_core', 'qed_seal'],
+    relics: ['abacus_core', 'qed_seal', 'zero_stone'],
     totalQedKills: 0,
     bestDamage: 0
   };
@@ -197,10 +197,10 @@ test('guard mode, relic synergies, and enemy trait multipliers work correctly', 
     { uid: 'h7', value: 7, tag: '소수', kind: 'prime', tweakDelta: 0 }
   ];
 
-  // Guard mode with 3 + 1 = 4 (perfect square -> +5, pythagoras -> +6, even -> +2 = 16 total)
+  // Guard mode with 3 + 1 = 4 (only Pythagoras +6)
   const guardPrev = previewFormula(combat, runState, [num(3, 'h3'), op('+'), num(1, 'h1')], 'guard', 0);
   assert.equal(guardPrev.canCast, true);
-  assert.equal(guardPrev.shieldGain, 16); // ceil(4*0.65)=3 + 5 + 6 + 2 = 16
+  assert.equal(guardPrev.shieldGain, 9); // ceil(4*0.65)=3 + 6 = 9
 
   // Attack modulo_sentinel (mod 5 == 2) with prime 7 (also 7 mod 5 == 2!)
   combat.enemies[0].hp = 40;
@@ -225,3 +225,32 @@ test('all 3 floors generate valid maps with boss nodes', () => {
   }
 });
 
+
+import { enchantCost, applyEnchant } from '../src/effects.js';
+test('base resonance removed, cards and next-turn bonuses, curses',()=>{
+ const rng=createRng('NEW');
+ const run={hp:100,maxHp:100,gold:100,deck:[1,2,3,4,5,6,7,8,9,10].map((value,i)=>({uid:'d'+i,value})),operators:{'+':Infinity,'-':Infinity},relics:[],equippedStrategies:['restraint'],totalQedKills:0,bestDamage:0};
+ const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=5;
+ c.hand=[{uid:'a',value:2,effect:'add_guard'},{uid:'b',value:3,effect:'prime_draw'},{uid:'c',value:8,curse:'add_penalty'},{uid:'e',value:1}];
+ const tokens=[num(2,'a'),op('+'),num(3,'b')],p=previewFormula(c,run,tokens,'attack',0);
+ assert.equal(p.isQED,false);assert.equal(p.piercesShield,false);assert.equal(p.finalDamage,6);assert.equal(c.nextDraw,0);
+ c.enemies[0].hp=100;assert.equal(castFormula(c,run,tokens,'attack',0,rng).ok,true);assert.equal(c.playerShield,3);assert.equal(c.nextDraw,1);assert.equal(c.nextAp,1);
+ assert.equal(previewFormula(c,run,[num(8,'c'),op('+'),num(1,'e')],'attack',0).finalDamage,5);
+ endPlayerTurn(c,run,rng);assert.equal(c.ap,4);assert.equal(c.hand.length,6);assert.equal(c.nextDraw,0);
+});
+test('enchant costs and curse removal preserve benefits',()=>{
+ const card={value:5,effect:'even_guard',curse:'mul_penalty',kind:'curse'};
+ assert.equal(enchantCost(card,'cleanse'),40);assert.equal(applyEnchant(card,'cleanse'),true);assert.equal(card.effect,'even_guard');assert.equal(card.curse,undefined);
+ assert.equal(applyEnchant(card,'enhance'),true);assert.equal(enchantCost(card,'enhance'),null);
+ const plain={value:3};assert.equal(enchantCost(plain,'enchant'),35);assert.equal(applyEnchant(plain,'enchant','add_guard'),true);
+});
+test('turn watch and next attack resolve only on valid casts',()=>{
+ const rng=createRng('WATCH');
+ const run={hp:100,maxHp:100,gold:0,deck:[],operators:{'+':Infinity,'-':Infinity},relics:[],totalQedKills:0,bestDamage:0};
+ const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=100;
+ c.hand=[{uid:'w',value:2,effect:'watch_add'},{uid:'g',value:2,effect:'guard_link'},{uid:'a',value:3},{uid:'b',value:4}];
+ assert.equal(castFormula(c,run,[num(2,'w')],'attack',0,rng).ok,true);assert.equal(c.playerShield,0);
+ assert.equal(castFormula(c,run,[num(2,'g')],'guard',0,rng).ok,true);assert.equal(c.nextAttack,3);
+ const tok=[num(3,'a'),op('+'),num(4,'b')];assert.equal(previewFormula(c,run,tok,'attack',0).finalDamage,11);
+ assert.equal(castFormula(c,run,tok,'attack',0,rng).ok,true);assert.equal(c.nextAttack,0);assert.equal(c.playerShield,5);
+});

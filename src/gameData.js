@@ -51,19 +51,31 @@ export const OPERATOR_INFO = {
 };
 
 export const SPECIAL_CARDS_POOL = [
-  { value: 0, tag: '영원소', kind: 'zero', note: '= 0 영원소 명상용' },
-  { value: 1, tag: '단위원', kind: 'unit', note: '미세 조정 & 항 보너스' },
-  { value: 11, tag: '소수', kind: 'prime', note: '큰 소수 생성에 유리' },
-  { value: 12, tag: '고합성수', kind: 'standard', note: '약수가 많아 나눗셈/약수 타격 유리' },
-  { value: 13, tag: '피보나치·소수', kind: 'prime', note: '피보나치이자 소수!' },
-  { value: 16, tag: '제곱수', kind: 'standard', note: '4² 완전제곱수 (√16=4)' },
-  { value: 5, tag: '유연 ±1', kind: 'flex', flex: true, note: '사용 전 ±1 조절 가능' },
-  { value: 8, tag: '유연 ±1', kind: 'flex', flex: true, note: '사용 전 ±1 조절 가능' },
-  { value: 3, tag: '유연 ±1', kind: 'flex', flex: true, note: '사용 전 ±1 조절 가능' },
-  { value: 21, tag: '피보나치', kind: 'standard', note: '높은 피보나치 기본 수' }
+ ...[5,6,7,8,9,10,11,12,13,14,16,21,4,3,2,1,0,6,8,10].map(value=>({value,tag:'기본',kind:'standard'})),
+ {value:2,tag:'덧셈의 가호',kind:'special',effect:'add_guard'},
+ {value:3,tag:'소수의 예언',kind:'special',effect:'prime_draw'},
+ {value:4,tag:'짝수의 장벽',kind:'special',effect:'even_guard'},
+ {value:3,tag:'가법의 검',kind:'special',effect:'add_attack'},
+ {value:1,tag:'작은 수의 지혜',kind:'special',effect:'small_draw'},
+ {value:2,tag:'공수의 전환',kind:'special',effect:'guard_link'},
+ {value:3,tag:'연산의 순환',kind:'special',effect:'repeat_draw'},
+ {value:2,tag:'가법의 서약',kind:'special',effect:'watch_add'},
+ {value:5,tag:'유연 ±1',kind:'flex',flex:true}
+];
+export const CURSED_CARDS_POOL=[
+ {value:15,tag:'가법의 저주',kind:'curse',curse:'add_penalty'},
+ {value:5,tag:'위태로운 장벽',kind:'curse',effect:'even_guard',curse:'mul_penalty'}
 ];
 
 export const RELICS = {
+ prime_oracle:{id:'prime_oracle',name:'소수의 예언서',icon:'📖',desc:'턴당 첫 소수 결과: 다음 턴 드로우 +1.',rarity:'uncommon'},
+ additive_shield:{id:'additive_shield',name:'덧셈의 수호석',icon:'🛡️',desc:'턴당 첫 덧셈 수식: 방어도 +3.',rarity:'uncommon'},
+ fibonacci_scroll:{id:'fibonacci_scroll',name:'피보나치 두루마리',icon:'🌀',desc:'턴당 첫 피보나치 결과: 드로우 +1.',rarity:'uncommon'},
+ square_charm:{id:'square_charm',name:'제곱의 부적',icon:'🔷',desc:'턴당 첫 완전제곱수 결과: 방어도 +5.',rarity:'uncommon'},
+ prime_blade:{id:'prime_blade',name:'소수의 칼날',icon:'✨',desc:'소수 공격: 방어도 관통, 피해 ×1.25.',rarity:'rare'},
+ divisor_chain:{id:'divisor_chain',name:'약수의 사슬',icon:'⛓️',desc:'적 HP의 진약수(1 제외) 공격 시 약화 2턴.',rarity:'uncommon'},
+ zero_stone:{id:'zero_stone',name:'영원소의 돌',icon:'⚖️',desc:'턴당 첫 0 수식: 방어도 +6, 드로우 +1, AP 1 반환. 저주 페널티가 없을 때.',rarity:'rare'},
+ even_buckle:{id:'even_buckle',name:'짝수 버클',icon:'◈',desc:'짝수 방어 수식: 방어도 +2.',rarity:'uncommon'},
   abacus_core: {
     id: 'abacus_core',
     name: '아르키메데스 주판',
@@ -82,7 +94,7 @@ export const RELICS = {
     id: 'pythagoras_tablet',
     name: '피타고라스의 석판',
     icon: '📐',
-    desc: '완전제곱수 수식 연성 시 추가 방어도 +6 획득.',
+    desc: '완전제곱수 방어 수식 및 적이 살아남은 완전제곱수 공격 시 방어도 +6.',
     rarity: 'rare'
   },
   euler_identity: {
@@ -124,7 +136,7 @@ export const RELICS = {
     id: 'qed_seal',
     name: 'Q.E.D. 증명 인장',
     icon: '🎯',
-    desc: '정확 처치(Q.E.D.) 성공 시 AP +1 반환 및 골드 +12 추가 획득.',
+    desc: '공격 결과가 적 현재 HP와 같으면 방어 무시 즉사, 골드 +20 및 AP 1 반환. 저주 위력 감소 시 발동하지 않음.',
     rarity: 'uncommon'
   },
   modulo_clock: {
@@ -318,7 +330,7 @@ export const ENEMY_TEMPLATES = {
     name: 'FINAL BOSS · 복리 리치 Ω',
     hpRange: [148, 165],
     traitName: '복리 증식 (e^rt)',
-    traitDesc: '2턴마다 남은 HP의 15%만큼 복리 재생! Q.E.D. 또는 큰 콤보로 제압하세요.',
+    traitDesc: '2턴마다 남은 HP의 15%만큼 복리 재생!',
     traitType: 'boss_compound',
     baseAtk: 15,
     art: 'crown',
