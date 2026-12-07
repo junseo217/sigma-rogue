@@ -10,11 +10,11 @@ export const CARD_EFFECTS={
  sub_charge:{name:'연산 축적',condition:'smallSub',action:'nextMul',amount:1,text:'뺄셈 포함 1~3 결과: 다음 턴 곱셈 충전'},
  add_discount:{name:'기초의 정리',condition:'onlyAdd',action:'discount',amount:1,text:'덧셈 전용 수식: 이번 턴 다음 곱셈 AP 할인'},
  inverse_draw:{name:'역산의 원리',condition:'inverseOne',action:'nextDraw',amount:2,text:'나눗셈 포함 결과 1: 다음 턴 드로우'},
- unit_breath:{name:'단위의 숨결',condition:'unit',action:'ap',amount:1,text:'결과가 1이면 즉시 AP 반환'},
+ unit_breath:{name:'단위의 숨결',condition:'unit',action:'ap',amount:1,text:'결과가 1이면 즉시 AP 획득'},
  insight_draw:{name:'차분의 통찰',condition:'smallSub',action:'draw',amount:2,text:'뺄셈 포함 결과 1~3이면 즉시 드로우'},
  modest_draw:{name:'소수의 단서',condition:'smallPrime',action:'draw',amount:1,text:'결과 2, 3, 5이면 즉시 드로우'},
- balance_breath:{name:'균형의 호흡',condition:'smallEvenGuard',action:'ap',amount:1,text:'방어 수식 결과가 2 또는 4이면 즉시 AP 반환'},
- quotient_breath:{name:'항등의 발상',condition:'inverseOne',action:'ap',amount:1,text:'나눗셈 포함 결과 1이면 즉시 AP 반환'},
+ balance_breath:{name:'균형의 호흡',condition:'smallEvenGuard',action:'ap',amount:1,text:'방어 수식 결과가 2 또는 4이면 즉시 AP 획득'},
+ quotient_breath:{name:'항등의 발상',condition:'easyIdentity',action:'ap',amount:1,text:'결과 0 또는 나눗셈 포함 결과 1~5: 즉시 AP 획득'},
  square_insight:{name:'제곱의 직관',condition:'smallSquare',action:'draw',amount:2,text:'결과가 4 또는 9이면 즉시 드로우'},
  watch_add:{name:'가법의 서약',condition:'add',action:'shield',amount:3,text:'사용 후 이번 턴 첫 덧셈 수식: 방어도',duration:'turn'}
 };
@@ -55,6 +55,7 @@ function match(condition,ctx,mode,combat){
   case 'strongOp':return ops.some(o=>['*','^','!'].includes(o));
   case 'smallSub':return ops.includes('-')&&ctx.value>=1&&ctx.value<=3;
   case 'inverseOne':return ops.includes('/')&&ctx.value===1;
+  case 'easyIdentity':return ctx.value===0||(ops.includes('/')&&ctx.value>=1&&ctx.value<=5);
   case 'prime':return ctx.isPrime;
   case 'fib':return ctx.isFibonacci;
   case 'square':return ctx.isSquare;

@@ -27,7 +27,7 @@ import {
 } from './combat.js';
 import { sfx } from './audio.js';
 import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant } from './effects.js';
-import { formulaCost, highCardCost, OP_AP_COST } from './balance.js';
+import { formulaCost, highCardCost, OP_AP_COST, handSavingBonus } from './balance.js';
 import { enemyStatus, blockedOperator } from './enemyMechanics.js';
 import { LIMITS, canAdd, addOrReplace } from './inventory.js';
 
@@ -492,7 +492,7 @@ function formulaDetails(p,c,r){
  if(p.hits)for(const h of p.hits){const en=c.enemies[h.index];const mods=h.resistanceFactor!==1?' ×'+Math.round(h.resistanceFactor*100)+'%':'';a.push(en.name+': 보정 전 '+Math.round(h.beforeResistance??h.damage)+mods+(h.cursePenalty?' −'+h.cursePenalty+' 저주':'')+' → 위력 '+h.damage+(h.blocked?' · 방어 흡수 '+h.blocked:'')+' → HP −'+h.hpLoss+(h.clearShield?' · 방어 파괴':'')+(h.reflect?' · 반사 '+h.reflect:''));}
  const shield=(p.shieldGain||0)+(p.zeroShield||0)+(plan.shield||0)+(shared.shield||0)+(p.squareShield||0);
  const draw=(plan.draw||0)+(shared.draw||0)+(p.isZeroMode?1:0),ap=(plan.ap||0)+(shared.ap||0)+(p.isZeroMode?1:0)+(p.isQED?1:0);
- if(shield)a.push('🛡 방어도 +'+shield);if(draw)a.push('즉시 드로우 최대 +'+draw+' (손패/덱 제한)');if(ap)a.push('⚡ AP 반환 +'+ap+' · 발동 후 AP '+(c.ap-p.apCost+ap));
+ if(shield)a.push('🛡 방어도 +'+shield);if(draw)a.push('즉시 드로우 최대 +'+draw+' (손패/덱 제한)');if(ap)a.push('⚡ AP 획득 +'+ap+' · 발동 후 AP '+(c.ap-p.apCost+ap));
  if(shared.heal)a.push('HP 회복 +'+shared.heal);if(plan.nextDraw||plan.nextAp||plan.nextMul)a.push('다음 턴: 드로우 +'+plan.nextDraw+' / AP +'+plan.nextAp+' / 곱셈 충전 +'+plan.nextMul);
  if(plan.nextAttack||plan.discount)a.push('이번 턴 다음 공격 +'+plan.nextAttack+' / 곱셈 할인 +'+plan.discount);
  if(c.addMark&&p.addCount>=3)a.push('⚠ 덧셈 저주: 턴 종료 시 '+c.addMark+' 피해 예정');return a;
@@ -596,7 +596,7 @@ function renderCombat() {
           <div class="player-combat-stats">
             <span class="stat-pill hp-pill">♥ ${r.hp} / ${r.maxHp}</span>
             <span class="player-shield-pill">🛡️ 방어도 ${c.playerShield}</span>
-            <span class="ap-pill">⚡ AP ${c.ap} / ${c.maxAp}</span>
+            <span class="ap-pill">⚡ AP ${c.ap} (기본 ${c.maxAp})</span>
             <span class="pile-badge">턴 ${c.turn}</span>
           </div>
         </div>
@@ -671,7 +671,7 @@ function renderCombat() {
           <div class="pile-actions">
             <span class="pile-badge">뽑기 ${c.drawPile.length}</span>
             <span class="pile-badge">버림 ${c.discardPile.length}</span>
-            <button id="btn-end-turn" class="btn-end-turn">턴 종료 [Space]</button>
+            <button id="btn-end-turn" class="btn-end-turn">턴 종료 [Space] · 다음 AP +${handSavingBonus(c.hand.length)}</button>
           </div>
         </div>
 
@@ -1662,7 +1662,7 @@ function openGuideModal() {
       <button class="hud-btn" data-close-modal>닫기</button>
     </div>
     <div class="resonance-preview-list">
-      <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 1 · 숫자 1~5장 추가 비용 없음, 6~9장 +1, 10장 이상 +2 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
+      <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 0 · 손패 2장당 다음 턴 AP +1 (최대 +2, 카드 자체는 버림) · 숫자 1~5장 추가 비용 없음, 6~9장 +1, 10장 이상 +2 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
       <div class="resonance-item">
         <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
         <div class="resonance-text">Q.E.D. 인장: 첫 턴 관통 +5, 보스 관통 +12, 그 외 즉사. 광역·저주 위력 감소 시 발동하지 않음.</div>
@@ -1685,7 +1685,7 @@ function openGuideModal() {
       </div>
       <div class="resonance-item">
         <span class="resonance-badge badge-zero">⚖️ 영원소 (=0)</span>
-        <div class="resonance-text">영원소의 돌 보유 시 턴당 첫 0 결과에 방어도 +6, AP 반환, 드로우 +1.</div>
+        <div class="resonance-text">영원소의 돌 보유 시 턴당 첫 0 결과에 방어도 +6, AP 획득, 드로우 +1.</div>
       </div>
       <div class="resonance-item">
         <span class="resonance-badge badge-prime">⌨️ 단축키</span>

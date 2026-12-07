@@ -3,7 +3,7 @@
 import { ENEMY_TEMPLATES } from './gameData.js';
 import { planEffects, applyEffectPlan, applyEndTurnEffects, activatesAoe } from './effects.js';
 import { initEnemy, planEnemyHit, updateBossPhase, chooseBan, blockedOperator, applyNonAttackProof } from './enemyMechanics.js';
-import { formulaCost, scaledPower } from './balance.js';
+import { formulaCost, scaledPower, handSavingBonus } from './balance.js';
 import {
   evaluateTokens,
   analyzeFormulaContext,
@@ -376,6 +376,8 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
 export function endPlayerTurn(combat, runState, rng) {
   if (combat.finished) return { playerDead: false, events: [] };
 
+  // Snapshot unused cards before normal discard. The bonus does not retain cards.
+  const savedAp=handSavingBonus(combat.hand.length);
   // Discard remaining hand
   while (combat.hand.length > 0) {
     combat.discardPile.push(combat.hand.pop());
@@ -427,7 +429,9 @@ export function endPlayerTurn(combat, runState, rng) {
   combat.turn += 1;
   combat.lastTurnEvents=[...events];combat.addMark=combat.markNext;combat.markNext=0;
   combat.playerShield = 0;
-  combat.ap = combat.maxAp + combat.nextAp;
+  combat.ap = combat.maxAp + combat.nextAp + savedAp;
+  if(savedAp)events.push('손패 절약: 다음 턴 AP +'+savedAp);
+  combat.lastTurnEvents=[...events];
   combat.nextAp=0;combat.nextAttack=0;combat.effectUsed=[];combat.effectWatches=[];combat.turnOps=[];combat.lastResult=null;
   combat.mulDiscount=0;combat.turnFormulaCount=0;combat.turnMaxResult=0;
   combat.opCharges = resetOpCharges(runState);

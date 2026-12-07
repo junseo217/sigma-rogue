@@ -91,7 +91,7 @@ export const RELICS = {
  square_charm:{id:'square_charm',name:'제곱의 부적',icon:'🔷',desc:'턴당 첫 완전제곱수 결과: 방어도 +5.',rarity:'uncommon'},
  prime_blade:{id:'prime_blade',name:'소수의 칼날',icon:'✨',desc:'소수 공격: 방어도 관통, 피해 ×1.25.',rarity:'rare'},
  divisor_chain:{id:'divisor_chain',name:'약수의 사슬',icon:'⛓️',desc:'적 HP의 진약수(1 제외) 공격 시 약화 2턴.',rarity:'uncommon'},
- zero_stone:{id:'zero_stone',name:'영원소의 돌',icon:'⚖️',desc:'턴당 첫 0 수식: 방어도 +6, 드로우 +1, AP 1 반환. 저주 페널티가 없을 때.',rarity:'rare'},
+ zero_stone:{id:'zero_stone',name:'영원소의 돌',icon:'⚖️',desc:'턴당 첫 0 수식: 방어도 +6, 드로우 +1, AP +1 획득. 저주 페널티가 없을 때.',rarity:'rare'},
  even_buckle:{id:'even_buckle',name:'짝수 버클',icon:'◈',desc:'짝수 방어 수식: 방어도 +2.',rarity:'uncommon'},
   abacus_core: {
     id: 'abacus_core',
@@ -125,7 +125,7 @@ export const RELICS = {
     id: 'gauss_sequence',
     name: '가우스의 등차합',
     icon: '∞',
-    desc: '한 수식에 연속된 두 숫자(예: 3과 4)를 사용하면 AP +1 반환 (턴당 1회).',
+    desc: '한 수식에 연속된 두 숫자(예: 3과 4)를 사용하면 AP +1 획득 (턴당 1회).',
     rarity: 'rare'
   },
   golden_compass: {
@@ -153,7 +153,7 @@ export const RELICS = {
     id: 'qed_seal',
     name: 'Q.E.D. 증명 인장',
     icon: '🎯',
-    desc: '적 HP와 같은 단일 공격: 첫 턴 일반·정예 관통 +5, 보스 관통 +12, 그 외 즉사·골드 +20·AP 1 반환. 저주 위력 감소 시 미발동.',
+    desc: '적 HP와 같은 단일 공격: 첫 턴 일반·정예 관통 +5, 보스 관통 +12, 그 외 즉사·골드 +20·AP +1 획득. 저주 위력 감소 시 미발동.',
     rarity: 'uncommon'
   },
   modulo_clock: {
