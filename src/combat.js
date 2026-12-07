@@ -33,7 +33,7 @@ export function shuffleWithRng(arr, rng) {
   return copy;
 }
 
-export function createEnemyInstance(templateId, rng, index, count=1) {
+export function createEnemyInstance(templateId, rng, index, count=1, floor=1) {
   const enhanced=templateId.endsWith('+');
   const tpl = ENEMY_TEMPLATES[enhanced?templateId.slice(0,-1):templateId];
   const [minHp, maxHp] = tpl.hpRange;
@@ -54,6 +54,7 @@ export function createEnemyInstance(templateId, rng, index, count=1) {
   };
   if(enhanced)enemy.name='강화 · '+enemy.name;
   initEnemy(enemy,count,rng);
+  if(!enemy.isBoss&&!enemy.isElite){const depth=Math.max(0,Math.min(2,(floor||1)-1));enemy.depthAtk=depth;enemy.depthShield=depth*2;enemy.baseAtk+=depth;enemy.shield+=depth*2;}
   enemy.intent = computeNextIntent(enemy, 1, rng);
   return enemy;
 }
@@ -84,7 +85,7 @@ export function computeNextIntent(e,turn,rng){
 }
 
 export function createCombatState(runState, encounterIds, rng, isEliteOrBoss = false) {
-  const enemies = encounterIds.map((id, i) => createEnemyInstance(id, rng, i, encounterIds.length));
+  const enemies = encounterIds.map((id, i) => createEnemyInstance(id, rng, i, encounterIds.length, runState.floor||1));
   const deckClone = runState.deck.map((c, idx) => ({
     ...c,
     uid: c.uid || `card-${idx}-${c.value}`,
@@ -361,6 +362,7 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
    runState.bestDamage=Math.max(runState.bestDamage,h.hpLoss);
    if(h.qed){anyQed=true;combat.stats.qedKills++;runState.totalQedKills++;runState.gold+=20;combat.ap++;events.push('Q.E.D. 정확 처치: 골드 +20, AP +1');}
    if(h.reflect>0){dealDamageToPlayer(combat,runState,h.reflect);events.push(enemy.name+' 반사 피해 '+h.reflect);}
+   if(h.apDrain){const lost=Math.min(combat.ap,h.apDrain);combat.ap-=lost;events.push(enemy.name+' 공명 강탈: AP -'+lost);}
    if(enemy.hp>0){
     if(h.ctx.isDivisor&&runState.relics.includes('divisor_chain'))enemy.weakTurns=Math.max(enemy.weakTurns,2);
     if(h.ctx.isSquare&&runState.relics.includes('pythagoras_tablet'))pythagoras=true;
@@ -449,6 +451,7 @@ export function endPlayerTurn(combat, runState, rng) {
 
   for (const enemy of combat.enemies) {
     if (enemy.hp > 0) {
+      enemy.drainUsed=false;if(enemy.id==='modulo_wraith')enemy.evadeReady=rng()<.25;
       if(enemy.id==='laplace_avatar'){const ops=Object.keys(combat.opCharges).filter(o=>combat.opCharges[o]>0);enemy.predicted=ops[Math.floor(rng()*ops.length)]||'+';}
       if(enemy.id==='omega_compound_lich'&&enemy.phase===2)chooseBan(enemy,combat,rng);
       enemy.intent = computeNextIntent(enemy, combat.turn, rng);

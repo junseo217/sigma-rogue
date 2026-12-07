@@ -6,6 +6,7 @@ export function initEnemy(e,count,rng){
  if(e.enhanced){e.openingGuard=.45;e.baseAtk+=3;e.shield+=8;}
  e.lastHit=null;e.lastPrime=null;e.blockOdd=true;e.seal=12;e.sieveSeals=2;e.primesSeen=[];
  e.proofSeals=['prime','square','terms'];e.skipArmor=false;e.hydraStep=0;e.guardSeen=false;e.attackSeen=false;e.predicted='+';e.banned=null;e.actionWeak=false;e.reducedHits=0;e.regenStopped=false;
+ e.evadeReady=e.id==='modulo_wraith'&&rng()<.25;e.drainUsed=false;
  if(e.id==='prime_slime')e.shield+=8;
  if(e.id==='modulo_sentinel')e.modRem=Math.floor(rng()*5);
 }
@@ -32,7 +33,7 @@ export function blockedOperator(combat,ops){
  return boss&&ops.includes(boss.banned)?boss.banned:null;
 }
 export function planEnemyHit(e,ctx,combat,base,opts={}){
- const p={damage:base,pierces:false,clearShield:false,changes:{},badges:[],reflect:0,qed:false,qedBonus:false};
+ const p={damage:base,pierces:false,clearShield:false,changes:{},badges:[],reflect:0,apDrain:0,qed:false,qedBonus:false};
  let factor=1,penalty=0;
  const opening=combat.turn===1?e.openingGuard:0;
  const positive=ctx.value>0;
@@ -44,7 +45,7 @@ export function planEnemyHit(e,ctx,combat,base,opts={}){
  if(positive)switch(e.id){
   case 'prime_slime':if(ctx.isPrime){p.clearShield=true;p.badges.push('소수 방벽 파괴');}break;
   case 'parity_goblin':
-   if(ctx.isOdd===e.blockOdd){factor*=.5;p.badges.push('홀짝 저항 50%');}
+   if(ctx.isOdd===e.blockOdd){p.reflect=2;p.badges.push('홀짝 반격: 반사 피해 2');}
    else{p.changes.blockOdd=!e.blockOdd;p.badges.push('홀짝 반전');}break;
   case 'divisor_bat':if(ctx.isDivisor){p.changes.actionWeak=true;p.badges.push('인수분해: 이번 행동 피해 -50%');}break;
   case 'modulo_sentinel':if(ctx.value%5===e.modRem){p.clearShield=true;p.changes.actionWeak=true;p.badges.push('합동 방패 해제');}break;
@@ -53,13 +54,15 @@ export function planEnemyHit(e,ctx,combat,base,opts={}){
    else if(ctx.isPrime){if(ctx.value===e.lastPrime){factor*=.3;p.badges.push('반복 소수 저항 70%');}else{p.changes.lastPrime=ctx.value;p.changes.shield=Math.max(0,e.shield-5);p.badges.push('새로운 소수: 방어도 -5');}}break;
   case 'square_gargoyle':if(ctx.isSquare){p.clearShield=true;p.changes.skipArmor=true;p.badges.push('기하 장갑 파괴');}break;
   case 'fibonacci_hydra':if(ctx.isFibonacci){p.changes.rampBonus=0;p.changes.hydraStep=0;p.badges.push('수열 성장 초기화');}break;
-  case 'modulo_wraith':if(e.lastHit!==null&&e.lastHit%4===ctx.value%4){factor*=.4;p.changes.shield=e.shield+5;p.badges.push('같은 나머지 저항 60% · 방어도 +5');}break;
+  case 'modulo_wraith':
+   if(e.evadeReady){p.changes.evadeReady=false;if(ctx.value%4!==3){factor=0;p.badges.push('위상 회피: 이번 공격 무효');}else p.badges.push('mod 4 = 3: 회피 관통');}
+   if(factor>0&&e.lastHit!==null&&e.lastHit%4===ctx.value%4){p.changes.shield=e.shield+5;p.badges.push('같은 나머지: 방어도 +5');}break;
   case 'euclid_warden':{const seal=e.seal/gcd(e.seal,ctx.value);p.changes.seal=seal;if(seal>1)factor*=.5;if(e.seal!==seal)p.badges.push('봉인 '+e.seal+'→'+seal);if(e.seal>1&&seal===1){p.clearShield=true;p.changes.vulnTurns=Math.max(2,e.vulnTurns);p.badges.push('봉인 해제 · 취약');}break;}
   case 'pascal_colossus':
    if(e.phase===1){if(ctx.termCount===1)factor*=.6;else if(ctx.termCount>=3){factor*=1.25;p.changes.reducedHits=1;p.badges.push('3장 조합: 피해 +25%, 연타 -1');}}
    else if(!e.attackSeen&&!e.guardSeen){factor*=.4;p.badges.push('공수 역전: 첫 공격 60% 감소');}p.changes.attackSeen=true;break;
   case 'exponent_demon':{let ramp=e.rampBonus;if(strong(ctx))ramp+=3;if(ctx.value<=5&&ctx.opsUsed.some(o=>o==='-'||o==='/'))ramp=Math.max(0,ramp-4);if(ramp!==e.rampBonus){p.changes.rampBonus=ramp;p.badges.push('폭주 '+e.rampBonus+'→'+ramp);}break;}
-  case 'prime_sentinel_3':if(e.lastHit===ctx.value){factor*=.2;p.badges.push('반복 결과 저항 80%');}else if(e.lastHit>=2&&ctx.value>=2&&gcd(e.lastHit,ctx.value)===1){factor*=1.25;p.badges.push('서로소 피해 +25%');}break;
+  case 'prime_sentinel_3':if(e.lastHit>=2&&ctx.value>=2&&gcd(e.lastHit,ctx.value)===1){factor*=1.25;p.badges.push('서로소 피해 +25% · AP 강탈 면제');}else if(!e.drainUsed){p.apDrain=1;}break;
   case 'laplace_avatar':if(ctx.opsUsed.includes(e.predicted)){factor*=.5;p.changes.shield=e.shield+5;p.badges.push('예측 적중: 피해 50% 감소');}else if(ctx.opsUsed.length&&!e.attackSeen){factor*=1.25;p.changes.attackSeen=true;p.badges.push('예측 회피: 피해 +25%');}break;
   case 'omega_compound_lich':if(e.phase===3){
     const seals=e.proofSeals.filter(s=>!(s==='prime'&&ctx.isPrime||s==='terms'&&ctx.termCount>=3));
@@ -82,6 +85,8 @@ export function planEnemyHit(e,ctx,combat,base,opts={}){
   p.blocked=p.pierces?0:Math.min(p.damage,shield);const raw=p.damage-p.blocked;
   p.beforeResistance=base+(p.qedBonus?(e.isBoss?12:5):0);p.resistanceFactor=factor;p.cursePenalty=opts.penalty||0;
   p.hpLoss=Math.min(raw,Math.max(0,e.hp-phaseBoundary(e)));
+  if(p.apDrain){if(p.hpLoss>0){p.changes.drainUsed=true;p.badges.push('공명 강탈: AP -1');}else p.apDrain=0;}
+  if(e.id==='parity_goblin'&&p.damage<=0)p.reflect=0;
   if(p.hpLoss<raw)p.badges.push(phaseBoundary(e)>0?'페이즈 보호: 초과 피해 소실':'남은 HP까지만 피해');
   return p;
  }
@@ -103,14 +108,15 @@ export function enemyStatus(e,turn){
  const s=[];
  if(turn===1&&e.openingGuard)s.push('선제 방호 '+Math.round(e.openingGuard*100)+'%');
  if(e.enhanced)s.push('강화 장갑');
+ if(e.depthAtk)s.push('고층 강화 · 공격 +'+e.depthAtk+' · 초기 방어 +'+e.depthShield);
  if(e.isBoss)s.push((e.traitType==='power_boss'?'화력형':'기믹형')+' · '+e.phase+'페이즈');
  switch(e.id){
- case 'parity_goblin':s.push((e.blockOdd?'홀수':'짝수')+' 저항');break;
+ case 'parity_goblin':s.push((e.blockOdd?'홀수':'짝수')+' 공격에 반사 2');break;
  case 'modulo_sentinel':s.push('x mod 5 = '+e.modRem);break;
  case 'sieve_sovereign':s.push(e.phase===1?'소수 봉인 '+e.sieveSeals:'직전 소수 '+(e.lastPrime??'없음'));break;
  case 'euclid_warden':s.push('봉인 '+e.seal);break;
- case 'modulo_wraith':s.push('직전 나머지 '+(e.lastHit===null?'없음':e.lastHit%4));break;
- case 'prime_sentinel_3':s.push('직전 결과 '+(e.lastHit??'없음'));break;
+ case 'modulo_wraith':s.push('직전 나머지 '+(e.lastHit===null?'없음':e.lastHit%4));if(e.evadeReady)s.push('회피 준비 · mod 4 = 3으로 관통');break;
+ case 'prime_sentinel_3':s.push('직전 결과 '+(e.lastHit??'없음'));s.push(e.drainUsed?'AP 강탈 사용됨':'AP 강탈 준비');break;
  case 'fibonacci_hydra':case 'exponent_demon':s.push('누적 공격 +'+e.rampBonus);break;
  case 'laplace_avatar':s.push('예측 '+e.predicted);break;
  case 'pascal_colossus':if(e.phase===2)s.push(e.guardSeen?'공수 역전 해제':'방어 선행 필요');break;

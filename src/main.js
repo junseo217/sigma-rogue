@@ -29,7 +29,7 @@ import { sfx } from './audio.js';
 import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant } from './effects.js';
 import { formulaCost, highCardCost, OP_AP_COST, handSavingBonus } from './balance.js';
 import { enemyStatus, blockedOperator } from './enemyMechanics.js';
-import { LIMITS, canAdd, addOrReplace } from './inventory.js';
+import { LIMITS, canAdd, addOrReplace, MIN_DECK, removeRewardCard } from './inventory.js';
 
 const STORAGE_KEY = 'sigma_rogue_records_v1';
 
@@ -490,10 +490,10 @@ function renderEnemySvg(art, color) {
 function formulaDetails(p,c,r){
  const a=[],plan=p.plan||{},shared=p.shared||{};
  if(p.ctx?.opsUsed.includes('!'))a.push('⚠ 팩토리얼 룬 소모: 다시 획득하기 전까지 사용 불가');
- if(p.hits)for(const h of p.hits){const en=c.enemies[h.index];const mods=h.resistanceFactor!==1?' ×'+Math.round(h.resistanceFactor*100)+'%':'';a.push(en.name+': 보정 전 '+Math.round(h.beforeResistance??h.damage)+mods+(h.cursePenalty?' −'+h.cursePenalty+' 저주':'')+' → 위력 '+h.damage+(h.blocked?' · 방어 흡수 '+h.blocked:'')+' → HP −'+h.hpLoss+(h.clearShield?' · 방어 파괴':'')+(h.reflect?' · 반사 '+h.reflect:''));}
+ if(p.hits)for(const h of p.hits){const en=c.enemies[h.index];const mods=h.resistanceFactor!==1?' ×'+Math.round(h.resistanceFactor*100)+'%':'';a.push(en.name+': 보정 전 '+Math.round(h.beforeResistance??h.damage)+mods+(h.cursePenalty?' −'+h.cursePenalty+' 저주':'')+' → 위력 '+h.damage+(h.blocked?' · 방어 흡수 '+h.blocked:'')+' → HP −'+h.hpLoss+(h.clearShield?' · 방어 파괴':'')+(h.reflect?' · 반사 '+h.reflect:'')+(h.apDrain?' · AP 강탈 최대 '+h.apDrain:''));}
  const shield=(p.shieldGain||0)+(p.zeroShield||0)+(plan.shield||0)+(shared.shield||0)+(p.squareShield||0);
  const draw=(plan.draw||0)+(shared.draw||0)+(p.isZeroMode?1:0),ap=(plan.ap||0)+(shared.ap||0)+(p.isZeroMode?1:0)+(p.isQED?1:0);
- if(shield)a.push('🛡 방어도 +'+shield);if(draw)a.push('즉시 드로우 최대 +'+draw+' (손패/덱 제한)');if(ap)a.push('⚡ AP 획득 +'+ap+' · 발동 후 AP '+(c.ap-p.apCost+ap));
+ if(shield)a.push('🛡 방어도 +'+shield);if(draw)a.push('즉시 드로우 최대 +'+draw+' (손패/덱 제한)');const drain=(p.hits||[]).reduce((sum,h)=>sum+(h.apDrain||0),0);if(ap||drain)a.push('⚡ AP '+(ap?'획득 +'+ap+' ':'')+(drain?'강탈 최대 -'+drain+' ':'')+'· 발동 후 AP '+Math.max(0,c.ap-p.apCost+ap-drain));
  if(shared.heal)a.push('HP 회복 +'+shared.heal);if(plan.nextDraw||plan.nextAp||plan.nextMul)a.push('다음 턴: 드로우 +'+plan.nextDraw+' / AP +'+plan.nextAp+' / 곱셈 충전 +'+plan.nextMul);
  if(plan.nextAttack||plan.discount)a.push('이번 턴 다음 공격 +'+plan.nextAttack+' / 곱셈 할인 +'+plan.discount);
  if(c.addMark&&p.addCount>=3)a.push('⚠ 덧셈 저주: 턴 종료 시 '+c.addMark+' 피해 예정');return a;
@@ -918,7 +918,7 @@ function onCombatVictory() {
     relic, relicPicked:false,
     opReward,
     cardChoices, strategyChoices:offered, strategyPicked:false,
-    cardPicked: false,
+    cardPicked: false, cardRemoved:false,
     isBoss
   };
   state.screen = 'reward';
@@ -933,7 +933,7 @@ function renderReward() {
       <div class="section-banner">
         <div>
           <h2>🏆 증명 완료 — 전투 보상</h2>
-          <p>골드 +${rw.goldReward}를 획득했습니다. 덱에 추가할 숫자 카드를 1장 선택하세요.</p>
+          <p>골드 +${rw.goldReward}를 획득했습니다. 카드 1장을 획득하거나 건너뛰고, 별도로 덱에서 최대 1장을 무료 제거할 수 있습니다.</p>
         </div>
         <button id="btn-reward-continue" class="btn-primary">
           ${rw.isBoss ? `${state.run.floor + 1}층으로 이동 →` : '던전 지도로 돌아가기 →'}
@@ -974,6 +974,7 @@ function renderReward() {
           .join('')}
       </div>
 
+      <div class="resonance-item"><div class="resonance-text"><strong>덱 정리 (${state.run.deck.length}장)</strong> — ${rw.cardRemoved?'이번 전투의 카드 제거 완료':state.run.deck.length<=MIN_DECK?'최소 5장 유지':'원하는 카드 1장을 영구 제거 (무료, 획득 여부와 무관)'}</div><button id="btn-reward-remove" class="btn-secondary" ${rw.cardRemoved||state.run.deck.length<=MIN_DECK?'disabled':''}>${rw.cardRemoved?'제거 완료':'카드 제거'}</button></div>
       ${rw.strategyChoices.length?`<h3>전략 패시브 · 1개 선택 (선택 생략 가능)</h3><div class="choices-grid">${rw.strategyChoices.map(id=>`<button class="choice-card" data-strategy="${id}" ${rw.strategyPicked?'disabled':''}><div class="choice-title">${STRATEGIES[id].name}</div><div class="choice-desc">${STRATEGIES[id].text}</div></button>`).join('')}</div>`:''}
       ${rw.strategyPicked?'<div class="result-sub">전략 패시브 획득 완료 · 지도에서 덱 메뉴로 장착 변경</div>':''}
       ${
@@ -989,10 +990,17 @@ function renderReward() {
       const idx = Number(btn.dataset.rewardCard);
       const card = rw.cardChoices[idx];
       if (!card || rw.cardPicked) return;
-      acquire('deck',{...card,uid:'rew-'+Date.now()+'-'+idx},()=>{rw.cardPicked=true;sfx.clickCard();showToast('카드 획득','good');updateHud();renderReward();});
+      const replacing=!canAdd(state.run.deck,'deck');
+      if(replacing&&rw.cardRemoved){showToast('이번 전투의 제거 기회를 이미 사용했습니다.','warn');return;}
+      acquire('deck',{...card,uid:'rew-'+Date.now()+'-'+idx},()=>{rw.cardPicked=true;if(replacing)rw.cardRemoved=true;sfx.clickCard();showToast('카드 획득','good');updateHud();renderReward();});
     });
   });
 
+  document.getElementById('btn-reward-remove').onclick=()=>{
+    if(rw.cardRemoved||state.run.deck.length<=MIN_DECK)return;
+    openModal(`<div class="modal-header"><h3>덱에서 영구 제거할 카드 선택</h3><button class="hud-btn" data-close-modal>취소</button></div><p>최대 1장, 무료. 최소 5장 유지.</p><div class="deck-grid">${state.run.deck.map((card,index)=>`<button class="choice-card" data-free-remove="${index}"><div class="deck-mini-val">${card.value}</div><div class="choice-desc">${card.tag} · ${cardDescription(card)}</div></button>`).join('')}</div>`);
+    els.modalCard.querySelectorAll('[data-free-remove]').forEach(btn=>btn.onclick=()=>{const removed=removeRewardCard(state.run.deck,rw,Number(btn.dataset.freeRemove));if(!removed)return;closeModal();showToast(removed.value+' · '+removed.tag+' 제거','good');updateHud();renderReward();});
+  };
   document.getElementById('btn-claim-relic')?.addEventListener('click',()=>{if(!rw.relicPicked)acquire('relics',rw.relic.id,()=>{rw.relicPicked=true;updateHud();renderReward();});});
   els.root.querySelectorAll('[data-strategy]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.strategy;if(rw.strategyPicked||!rw.strategyChoices.includes(id))return;acquire('strategies',id,()=>{rw.strategyPicked=true;updateHud();renderReward();});}));
   const skipBtn = document.getElementById('btn-skip-card');

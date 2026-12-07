@@ -18,7 +18,7 @@ export const CARD_EFFECTS={
  square_insight:{name:'제곱의 직관',condition:'smallSquare',action:'draw',amount:2,text:'결과가 4 또는 9이면 즉시 드로우'},
  watch_add:{name:'가법의 서약',condition:'add',action:'shield',amount:3,text:'사용 후 이번 턴 첫 덧셈 수식: 방어도',duration:'turn'}
 };
-export const AOE_TEXT={add:'덧셈 포함 공격',even:'짝수 결과 공격',diverse:'서로 다른 연산자 2종 이상 공격',always:'모든 공격'};
+export const AOE_TEXT={add:'덧셈을 포함한 공격 수식을 사용하면',even:'공격 수식의 결과가 짝수이면',diverse:'공격 수식에 서로 다른 연산자를 2종 이상 사용하면',always:'공격 수식에 사용하면'};
 export function activatesAoe(cards,ctx,mode){return mode==='attack'&&ctx.value>0&&cards.some(c=>c.aoe==='always'||c.aoe==='add'&&ctx.opsUsed.includes('+')||c.aoe==='even'&&ctx.isEven||c.aoe==='diverse'&&new Set(ctx.opsUsed).size>=2);}
 export const CURSES={
  aoe_mul_penalty:{name:'확산의 저주',condition:'multiply',amount:5,text:'곱셈 포함 수식 최종 피해/기본 방어도 -5'},
@@ -41,10 +41,10 @@ export const STRATEGIES={
 function amount(e,level=0){if(e.action==='ap')return e.amount;return e.amount+(level||0)*(['shield','damage','nextAttack'].includes(e.action)?2:1);}
 export function cardDescription(c){
  const bits=[];
- if(CARD_EFFECTS[c.effect]){const e=CARD_EFFECTS[c.effect];bits.push(e.text+' +'+amount(e,c.effectLevel)+' (턴당 1회)');}
- if(c.aoe)bits.push('광역: '+AOE_TEXT[c.aoe]+' 시 모든 적에 60% 피해, AP +1');
- if(CURSES[c.curse])bits.push('저주: '+CURSES[c.curse].text);
- if(c.flex)bits.push('유연 ±1');
+ if(CARD_EFFECTS[c.effect]){const e=CARD_EFFECTS[c.effect];bits.push(e.text+' +'+amount(e,c.effectLevel)+' (이 카드로 턴당 1회)');}
+ if(c.aoe)bits.push(AOE_TEXT[c.aoe]+', 선택한 적과 다른 모든 적에게 각각 단일 공격 위력의 60%를 가합니다. (AP 1 추가, 적별 방어·저항 적용)');
+ if(CURSES[c.curse])bits.push('저주: '+CURSES[c.curse].text+' (사용할 때마다)');
+ if(c.flex)bits.push('사용 전 카드 숫자를 1만큼 높이거나 낮출 수 있습니다.');
  return bits.join(' / ')||c.note||'일반 숫자 카드';
 }
 function match(condition,ctx,mode,combat){

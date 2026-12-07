@@ -111,7 +111,12 @@ function pickNodeType(col, row, rng) {
 
 export function pickEncounterIds(floor, nodeType, rng) {
   const pool = FLOOR_ENCOUNTER_POOLS[floor] || FLOOR_ENCOUNTER_POOLS[1];
-  if (nodeType === 'boss') return [...pool.boss[Math.floor(rng()*pool.boss.length)]];
+  if (nodeType === 'boss') {
+    const gimmick=pool.boss.filter(ids=>!['iron_axiom','vector_titan','infinity_beast'].includes(ids[0]));
+    const power=pool.boss.filter(ids=>['iron_axiom','vector_titan','infinity_beast'].includes(ids[0]));
+    const choices=rng()<.75?gimmick:power;
+    return [...(choices.length?choices:pool.boss)[Math.floor(rng()*(choices.length||pool.boss.length))]];
+  }
   if (nodeType === 'elite') {
     const idx = Math.floor(rng() * pool.elite.length);
     return [...pool.elite[idx]];
@@ -131,8 +136,11 @@ export function pickUnownedRelic(ownedRelicIds, rng) {
 export function generateCardRewards(rng,count=3,firstReward=false){
  const groups={normal:SPECIAL_CARDS_POOL.filter(c=>!c.effect&&!c.aoe&&!c.flex),special:SPECIAL_CARDS_POOL.filter(c=>(c.effect||c.flex)&&!c.aoe),aoe:SPECIAL_CARDS_POOL.filter(c=>c.aoe),curse:[...CURSED_CARDS_POOL]};
  const picked=[];function take(kind){const pool=groups[kind];if(!pool.length)return false;picked.push({...pool.splice(Math.floor(rng()*pool.length),1)[0]});return true;}
- if(count>0&&firstReward)take('aoe');
- for(let i=picked.length;i<count;i++){const roll=rng(),kind=roll<.08&&!picked.some(c=>c.curse)?'curse':roll<.26?'aoe':roll<.72?'special':'normal';if(!take(kind)&&!take('special')&&!take('normal')&&!take('aoe'))break;}
+ // No guaranteed AOE. At most one AOE candidate per reward, including cursed AOE.
+ for(let i=picked.length;i<count;i++){const roll=rng(),hasAoe=picked.some(c=>c.aoe),hasCurse=picked.some(c=>c.curse);let kind=roll<.08&&!hasCurse?'curse':roll<.15&&!hasAoe?'aoe':roll<.72?'special':'normal';
+  if(kind==='curse'&&hasAoe)groups.curse=groups.curse.filter(c=>!c.aoe);
+  if(!take(kind)&&!take('special')&&!take('normal'))break;
+ }
  if(picked.length&&!picked.some(c=>c.effect||c.aoe||c.flex||c.curse)&&groups.special.length){picked.pop();take('special');}
  return picked;
 }
