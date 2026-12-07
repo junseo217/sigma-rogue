@@ -2,7 +2,7 @@ import {
   PLAYER_CLASSES,
   OPERATOR_INFO,
   RELICS,
-  FLOOR_META,
+  FLOOR_META, TOTAL_FLOORS,
   MYSTERY_EVENTS, SPECIAL_CARDS_POOL, CURSED_CARDS_POOL
 } from './gameData.js';
 import {
@@ -28,7 +28,7 @@ import {
 import { sfx } from './audio.js';
 import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant, generateEnchantOffers } from './effects.js';
 import { formulaCost, highCardCost, OP_AP_COST, handSavingBonus } from './balance.js';
-import { enemyStatus, blockedOperator } from './enemyMechanics.js';
+import { describeEnemy, describePlayer, blockedOperator } from './enemyMechanics.js';
 import { LIMITS, canAdd, addOrReplace, MIN_DECK, removeRewardCard } from './inventory.js';
 
 const STORAGE_KEY = 'sigma_rogue_records_v1';
@@ -161,7 +161,7 @@ function updateHud() {
   els.hudHp.textContent = `${r.hp} / ${r.maxHp}`;
   els.hudGold.textContent = `${r.gold}`;
   const fm = FLOOR_META[r.floor - 1] || FLOOR_META[0];
-  els.hudFloor.textContent = fm.name;
+  els.hudFloor.textContent = fm.name+' ('+r.floor+'/'+TOTAL_FLOORS+')';
   els.hudSeed.textContent = r.seed;
   els.hudDeckCount.textContent = r.deck.length+'/'+LIMITS.deck;
 
@@ -272,7 +272,7 @@ function renderTitle() {
           <h1 class="title-heading"><span class="sigma">Σ-ROGUE</span><br/>증명의 던전</h1>
           <p class="title-sub">
             숫자 카드와 연산자 룬으로 수식을 만들고,
-            <strong>Q.E.D.</strong>와 수학 공명으로 던전의 세 층을 돌파하세요.
+            <strong>Q.E.D.</strong>와 수학 공명으로 던전의 ${TOTAL_FLOORS}개 층을 돌파하세요.
           </p>
         </div>
         <div class="title-emblem" aria-hidden="true"></div>
@@ -629,12 +629,13 @@ function renderCombat() {
           .map((e, idx) => {
             const pct = Math.max(0, Math.round((e.hp / e.maxHp) * 100));
             const isTarget = idx === c.targetIndex && e.hp > 0;
+            const info=describeEnemy(e,c),act=info.action;
             return `
               <div class="enemy-card ${isTarget ? 'targeted' : ''} ${e.hp <= 0 ? 'dead' : ''}" data-enemy-idx="${idx}">
                 <div class="enemy-top-row">
                   <div class="enemy-name">${e.name}</div>
                   <div class="enemy-intent ${e.intent.type === 'compound_attack' ? 'buff' : ''}">
-                    ${e.hp > 0 ? e.intent.label : '처치됨'}
+                    ${e.hp > 0 ? (e.intent.dmg>0?'⚔ '+act.each+(act.hits>1?' × '+act.hits:'')+(e.intent.shield?' · 🛡 +'+e.intent.shield:'')+(e.intent.poison?' · 독 '+e.intent.poison:'')+(e.intent.addMark?' · 저주 '+e.intent.addMark:'')+(e.intent.type==='noise_attack'?' · 교란 −3':''):e.intent.label) : '처치됨'}
                   </div>
                 </div>
                 <div class="enemy-visual-row">
@@ -647,14 +648,13 @@ function renderCombat() {
                     </div>
                     <div class="hp-bar-track"><div class="hp-bar-fill" style="width:${pct}%"></div></div>
                     <div class="enemy-statuses">
-                      ${e.weakTurns > 0 ? `<span class="status-chip">약화 ${e.weakTurns}턴</span>` : ''}
-                      ${e.vulnTurns > 0 ? `<span class="status-chip">취약 ${e.vulnTurns}턴</span>` : ''}
-                      ${enemyStatus(e,c.turn).map(s=>`<span class="status-chip">${s}</span>`).join('')}
+                      ${e.isBoss?`<span class="status-chip">${e.traitType==='power_boss'?'화력형':'기믹형'} · ${e.phase}페이즈</span>`:''}
+                      ${info.active.map(s=>`<span class="status-chip ${s.kind==='debuff'?'status-negative':'status-positive'}" title="${s.detail}">${s.name} ${s.value}</span>`).join('')}
                     </div>
                   </div>
                 </div>
                 <div class="enemy-trait-box">
-                  <strong>${e.traitName}</strong> — ${e.traitDesc}
+                  <strong>${e.traitName}</strong><div class="enemy-quick-actions"><button class="inspect-btn" data-inspect="${idx}">상세 정보 ⓘ</button>${e.hp>0?`<button class="inspect-btn ${isTarget?'selected':''}" data-target-only="${idx}">${isTarget?'공격 대상 ✓':'공격 대상 지정'}</button>`:''}</div>
                 </div>
               </div>
             `;
@@ -662,7 +662,8 @@ function renderCombat() {
           .join('')}
       </div>
 
-      ${c.lastTurnEvents?.length?`<details class="battle-log"><summary>직전 적 턴: ${c.lastTurnEvents.join(' · ')}</summary>${c.lastTurnEvents.map(ev=>`<div>${ev}</div>`).join('')}</details>`:''}
+      ${c.lastCastEvents?.length?`<details class="battle-log"><summary>직전 수식 · ${c.lastCastEvents[0]}</summary>${c.lastCastEvents.map(ev=>`<div>${ev}</div>`).join('')}</details>`:''}
+      ${c.lastTurnEvents?.length?`<details class="battle-log"><summary>직전 적 턴 · ${c.lastTurnEvents.length}개 행동 기록 보기</summary>${c.lastTurnEvents.map(ev=>`<div>${ev}</div>`).join('')}</details>`:''}
       <!-- Formula Forge -->
       <div class="forge-panel">
         <div class="forge-top">
@@ -725,7 +726,7 @@ function renderCombat() {
 
       <!-- Operators & Hand -->
       <div class="deck-workbench">
-        <div class="battle-player-bar"><strong>♥ ${r.hp} / ${r.maxHp}</strong><div class="player-hp-track"><div style="width:${Math.max(0,100*r.hp/r.maxHp)}%"></div></div><span>🛡 ${c.playerShield}</span><span>⚡ ${c.ap} AP</span>${c.poison?`<span class="status-chip">독 ${c.poison} · 턴 종료 HP 피해</span>`:''}${c.addMark?`<span class="status-chip">덧셈 저주 ${c.turnAddCount}/3 · ${c.addMark} 피해</span>`:''}</div>
+        <div class="battle-player-bar"><strong>♥ ${r.hp} / ${r.maxHp}</strong><div class="player-hp-track"><div style="width:${Math.max(0,100*r.hp/r.maxHp)}%"></div></div><span>🛡 ${c.playerShield}</span><span>⚡ ${c.ap} AP</span>${describePlayer(c).filter(s=>s.name!=='방어도').map(s=>`<span class="status-chip ${s.kind==='debuff'?'status-negative':'status-positive'}" title="${s.detail}">${s.name} ${s.value}</span>`).join('')}<button class="inspect-btn" id="btn-player-info">내 상태 ⓘ</button></div>
         <div class="compact-enemy-hp">${c.enemies.map((e,i)=>e.hp>0?`<button class="compact-target ${i===c.targetIndex?'targeted':''}" data-enemy-idx="${i}"><span>${e.name} · ♥ ${e.hp}/${e.maxHp} ${e.shield?'🛡 '+e.shield:''}</span><span class="compact-hp-track"><span style="width:${100*e.hp/e.maxHp}%"></span></span></button>`:'').join('')}</div>
         <div class="operator-bar">
           <div class="operator-buttons">
@@ -791,16 +792,10 @@ function renderCombat() {
   `;
 
   // Event bindings
-  els.root.querySelectorAll('[data-enemy-idx]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const idx = Number(el.dataset.enemyIdx);
-      if (c.enemies[idx] && c.enemies[idx].hp > 0) {
-        c.targetIndex = idx;
-        state.mode = 'attack';
-        renderCombat();
-      }
-    });
-  });
+  els.root.querySelectorAll('[data-enemy-idx]').forEach(el=>el.addEventListener('click',()=>{if(!state.enemyAnimating)openEnemyInfo(Number(el.dataset.enemyIdx));}));
+  els.root.querySelectorAll('[data-inspect]').forEach(btn=>btn.onclick=ev=>{ev.stopPropagation();if(!state.enemyAnimating)openEnemyInfo(Number(btn.dataset.inspect));});
+  els.root.querySelectorAll('[data-target-only]').forEach(btn=>btn.onclick=ev=>{ev.stopPropagation();selectEnemyTarget(Number(btn.dataset.targetOnly));});
+  document.getElementById('btn-player-info').onclick=()=>openPlayerInfo();
 
   document.getElementById('mode-attack').addEventListener('click', () => {
     state.mode = 'attack';
@@ -967,7 +962,7 @@ function onCombatVictory() {
   r.gold += goldReward;
 
   // Check final floor boss victory!
-  if (isBoss && r.floor >= 3) {
+  if (isBoss && r.floor >= TOTAL_FLOORS) {
     saveRunRecords(true);
     state.screen = 'victory';
     render();
@@ -1673,7 +1668,7 @@ function renderEnding(won) {
       <p style="color:var(--text-muted);max-width:52ch">
         ${
           won
-            ? '모든 수학적 시련과 복리 리치 Ω를 물리치고 완벽한 정리를 증명했습니다!'
+            ? '5층의 마지막 보스까지 물리치고 완벽한 정리를 증명했습니다!'
             : `${r.floor}층에서 체력이 다했습니다. 새로운 시드와 전략으로 다시 증명해 보세요.`
         }
       </p>
@@ -1694,6 +1689,40 @@ function renderEnding(won) {
 }
 
 // ==================== MODALS (DECK & GUIDE) ====================
+
+function selectEnemyTarget(idx){
+ const c=state.combat;if(state.enemyAnimating||!c?.enemies[idx]||c.enemies[idx].hp<=0)return;
+ c.targetIndex=idx;state.mode='attack';closeModal();renderCombat();
+}
+function statusRows(items){
+ return items.length?items.map(s=>`<div class="inspect-row ${s.kind==='debuff'?'negative':'positive'}"><div><strong>${s.name}</strong><span class="inspect-value">${s.value}</span></div><p>${s.detail}</p></div>`).join(''):'<p class="inspect-muted">현재 적용 중인 효과 없음.</p>';
+}
+function openEnemyInfo(idx){
+ const c=state.combat,e=c?.enemies[idx];if(!e||state.enemyAnimating)return;
+ const info=describeEnemy(e,c),type=e.isBoss?(e.traitType==='power_boss'?'화력형 보스':'기믹형 보스'):e.isElite?'정예':'일반';
+ const livePreview=state.tokens.length&&state.mode==='attack'?previewFormula(c,state.run,state.tokens,'attack',idx):null;
+ const hit=livePreview?.canCast?livePreview.hits?.find(h=>h.index===idx):null;
+ openModal(`<div class="enemy-inspector">
+ <div class="modal-header"><h3>적 상세 정보</h3><button class="hud-btn" data-close-modal>닫기 (Esc)</button></div>
+ <div class="inspect-hero"><div class="inspect-portrait">${renderEnemySvg(e.art,e.color)}</div><div class="inspect-hero-info"><span class="inspect-muted">${type} · ${c.turn}턴${e.isBoss?' · '+e.phase+'페이즈':''}</span><h2>${e.name}</h2><div class="hp-bar-track"><div class="hp-bar-fill" style="width:${Math.max(0,100*e.hp/e.maxHp)}%"></div></div><div class="inspect-stats"><span>♥ HP <b>${e.hp}/${e.maxHp}</b></span><span>🛡 방어도 <b>${e.shield}</b></span><span>⚔ 공격력 <b>${e.baseAtk+e.rampBonus}</b></span></div>${info.phaseLimit?`<p class="inspect-muted">다음 페이즈 경계 HP ${info.phaseLimit}</p>`:''}</div></div>
+ <section class="inspect-section"><h3>현재 버프 · 디버프</h3>${statusRows(info.active)}</section>
+ <section class="inspect-section"><h3>받는 피해 보정</h3><div class="inspect-row"><div><strong>현재 공통 피해 감소</strong><span class="inspect-value">${Math.round((1-info.baseFactor)*100)}%</span></div><p>선제 방호 및 강화 장갑만 적용한 값. 조건별 저항과 방어도는 별도입니다.</p></div>${info.vulnerability>1?'<div class="inspect-row negative"><strong>취약: 공격 위력 +50%</strong></div>':''}${info.res.map(x=>`<div class="inspect-row"><div><strong>${x.condition}</strong><span class="inspect-value">${x.multiplier===1?'100% (정상)':Math.round(x.multiplier*100)+'% ('+(x.multiplier<1?'감소 '+Math.round((1-x.multiplier)*100):'증가 '+Math.round((x.multiplier-1)*100))+'%)'}</span></div><p>공통 보정과 곱연산. 조건별 효과는 서로 다른 공격의 예시입니다.</p></div>`).join('')}${hit?`<div class="inspect-row"><strong>현재 입력한 수식의 예상 결과</strong><p>최종 위력 ${hit.damage} · 방어 흡수 ${hit.blocked||0} · HP 피해 ${hit.hpLoss}${hit.reflect?' · 반사 '+hit.reflect:''}${hit.apDrain?' · AP 강탈 최대 '+hit.apDrain:''}</p><p>${hit.badges.join(' · ')||'추가 보정 없음'}</p></div>`:''}</section>
+ <section class="inspect-section"><h3>이번 턴 예정 행동</h3>${e.hp<=0?'<p>처치됨</p>':info.actions.map(s=>`<p class="inspect-action">${s}</p>`).join('')||'<p>별도 행동 없음.</p>'}<p class="inspect-muted">아군 지원이나 새로운 수식에 의해 예정 행동은 바뀔 수 있습니다.</p></section>
+ <section class="inspect-section"><h3>고유 패시브 · 기믹</h3>${info.passives.map(x=>`<div class="inspect-row"><strong>${x.name}</strong><p>${x.detail}</p></div>`).join('')}</section>
+ <section class="inspect-section inspect-tips"><h3>공략 힌트</h3>${info.advice.map(s=>`<p>· ${s}</p>`).join('')||'<p>예정 행동을 확인하고 필요한 방어도를 확보하세요.</p>'}</section>
+ <section class="inspect-section"><h3>방어도 변화 기록 (최근 16건)</h3>${info.shieldHistory.length?info.shieldHistory.map(x=>`<div class="inspect-history"><span>${x.turn}턴 · ${x.reason}</span><b class="${x.delta>0?'gain':'loss'}">${x.delta>0?'+':''}${x.delta} → ${x.after}</b></div>`).join(''):'<p class="inspect-muted">이번 전투에서 방어도 변화 없음.</p>'}</section>
+ <div class="inspect-footer">${c.enemies.map((a,i)=>`<button class="inspect-btn ${i===idx?'selected':''}" data-inspect-next="${i}">${i+1}. ${a.name}</button>`).join('')}${e.hp>0?`<button class="btn-primary" id="inspect-select-target">공격 대상으로 지정</button>`:''}</div>
+ </div>`);
+ els.modalCard.scrollTop=0;
+ els.modalCard.querySelectorAll('[data-inspect-next]').forEach(b=>b.onclick=()=>openEnemyInfo(Number(b.dataset.inspectNext)));
+ els.modalCard.querySelector('#inspect-select-target')?.addEventListener('click',()=>selectEnemyTarget(idx));
+}
+function openPlayerInfo(){
+ const c=state.combat,r=state.run;if(!c||state.enemyAnimating)return;
+ openModal(`<div class="enemy-inspector"><div class="modal-header"><h3>플레이어 상세 상태</h3><button class="hud-btn" data-close-modal>닫기 (Esc)</button></div><div class="inspect-stats"><span>♥ HP <b>${r.hp}/${r.maxHp}</b></span><span>🛡 방어도 <b>${c.playerShield}</b></span><span>⚡ AP <b>${c.ap}</b></span></div><section class="inspect-section"><h3>버프 · 디버프 및 예약 효과</h3>${statusRows(describePlayer(c))}</section><section class="inspect-section"><h3>턴 종료 보너스</h3><p>현재 손패 ${c.hand.length}장 → 다음 턴 AP +${handSavingBonus(c.hand.length)}. 손패 2장당 +1, 최대 +2. 남은 카드는 버린 카드 더미로 이동합니다.</p></section><section class="inspect-section"><h3>보유 유물</h3>${r.relics.map(id=>`<div class="inspect-row"><strong>${RELICS[id].name}</strong><p>${RELICS[id].desc}</p></div>`).join('')}</section><section class="inspect-section"><h3>장착 전략</h3>${r.equippedStrategies.map(id=>`<div class="inspect-row"><strong>${STRATEGIES[id].name}</strong><p>${STRATEGIES[id].text}</p></div>`).join('')||'<p>없음</p>'}</section></div>`);
+ els.modalCard.scrollTop=0;
+}
+
 function openModal(html) {
   state.modalOpen = true;
   els.modalCard.innerHTML = html;
