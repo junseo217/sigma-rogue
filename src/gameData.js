@@ -66,7 +66,10 @@ export const SPECIAL_CARDS_POOL = [
  {value:2,tag:'역산의 원리',kind:'special',effect:'inverse_draw'},
  {value:2,tag:'분배의 법칙',kind:'special',aoe:'add'},
  {value:3,tag:'파동의 정리',kind:'special',aoe:'even'},
- {value:1,tag:'연쇄 증명',kind:'special',aoe:'diverse'}
+ {value:1,tag:'연쇄 증명',kind:'special',aoe:'diverse'},
+ {value:1,tag:'단위의 숨결',kind:'special',effect:'unit_breath'},
+ {value:1,tag:'차분의 통찰',kind:'special',effect:'insight_draw'},
+ {value:2,tag:'소수의 단서',kind:'special',effect:'modest_draw'}
 ];
 export const CURSED_CARDS_POOL=[
  {value:9,tag:'봉인된 지수',kind:'curse',curse:'sealed_power'},

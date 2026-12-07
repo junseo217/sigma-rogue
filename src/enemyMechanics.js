@@ -19,7 +19,7 @@ export function updateBossPhase(e,combat,rng){
  e.phase++;
  if(e.id==='omega_compound_lich'&&e.phase===2)chooseBan(e,combat,rng);
  if(e.id==='omega_compound_lich'&&e.phase===3){e.banned=null;e.proofSeals=['prime','square','terms'];}
- if(e.traitType==='power_boss')e.rampBonus+=3;
+ if(e.traitType==='power_boss'){e.rampBonus+=3;e.staggerTurn=combat.turn;}
  if(e.id==='sieve_sovereign')e.rampBonus+=2;
  return true;
 }
@@ -77,9 +77,10 @@ export function planEnemyHit(e,ctx,combat,base,opts={}){
  return finish();
  function finish(){
   p.pierces=p.pierces||opts.pierces||false;
-  if(p.qed){p.clearShield=true;p.hpLoss=e.hp;return p;}
+  if(p.qed){p.clearShield=true;p.hpLoss=e.hp;p.blocked=0;p.beforeResistance=e.hp;p.resistanceFactor=1;p.cursePenalty=0;return p;}
   const shield=p.clearShield?0:(p.changes.shield??e.shield);
-  const raw=p.pierces?p.damage:Math.max(0,p.damage-shield);
+  p.blocked=p.pierces?0:Math.min(p.damage,shield);const raw=p.damage-p.blocked;
+  p.beforeResistance=base+(p.qedBonus?(e.isBoss?12:5):0);p.resistanceFactor=factor;p.cursePenalty=opts.penalty||0;
   p.hpLoss=Math.min(raw,Math.max(0,e.hp-phaseBoundary(e)));
   if(p.hpLoss<raw)p.badges.push(phaseBoundary(e)>0?'페이즈 보호: 초과 피해 소실':'남은 HP까지만 피해');
   return p;
@@ -116,5 +117,6 @@ export function enemyStatus(e,turn){
  case 'omega_compound_lich':if(e.phase===1)s.push(e.regenStopped?'회복 봉쇄':'회복 10%');if(e.phase===2)s.push('봉인 연산 '+e.banned);if(e.phase===3)s.push('증명 봉인: '+e.proofSeals.map(x=>({prime:'소수 공격',square:'제곱수 방어',terms:'3장 수식'}[x])).join(' / '));break;
  }
  if(e.actionWeak)s.push('이번 행동 피해 -50%');
+ if(e.staggerTurn===turn)s.push('딜컷 경직 · 이번 공격 피해 75% 감소');
  return s;
 }

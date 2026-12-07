@@ -10,6 +10,9 @@ export const CARD_EFFECTS={
  sub_charge:{name:'연산 축적',condition:'smallSub',action:'nextMul',amount:1,text:'뺄셈 포함 1~3 결과: 다음 턴 곱셈 충전'},
  add_discount:{name:'기초의 정리',condition:'onlyAdd',action:'discount',amount:1,text:'덧셈 전용 수식: 이번 턴 다음 곱셈 AP 할인'},
  inverse_draw:{name:'역산의 원리',condition:'inverseOne',action:'nextDraw',amount:2,text:'나눗셈 포함 결과 1: 다음 턴 드로우'},
+ unit_breath:{name:'단위의 숨결',condition:'unit',action:'ap',amount:1,text:'결과가 1이면 즉시 AP 반환'},
+ insight_draw:{name:'차분의 통찰',condition:'smallSub',action:'draw',amount:2,text:'뺄셈 포함 결과 1~3이면 즉시 드로우'},
+ modest_draw:{name:'소수의 단서',condition:'smallPrime',action:'draw',amount:1,text:'결과 2, 3, 5이면 즉시 드로우'},
  watch_add:{name:'가법의 서약',condition:'add',action:'shield',amount:3,text:'사용 후 이번 턴 첫 덧셈 수식: 방어도',duration:'turn'}
 };
 export const AOE_TEXT={add:'덧셈 포함 공격',even:'짝수 결과 공격',diverse:'서로 다른 연산자 2종 이상 공격',always:'모든 공격'};
@@ -32,7 +35,7 @@ export const STRATEGIES={
  patient_training:{name:'도약의 준비',endTurn:true,text:'수식을 1회 이상 발동하고 모든 결과가 10 미만인 턴 종료 시 다음 턴 AP +1'},
  sequence:{name:'수열 연구',condition:'increment',action:'draw',amount:1,text:'직전 결과보다 정확히 1 큰 결과: 드로우 +1 (턴당 1회)'}
 };
-function amount(e,level=0){return e.amount+(level||0)*(['shield','damage','nextAttack'].includes(e.action)?2:1);}
+function amount(e,level=0){if(e.action==='ap')return e.amount;return e.amount+(level||0)*(['shield','damage','nextAttack'].includes(e.action)?2:1);}
 export function cardDescription(c){
  const bits=[];
  if(CARD_EFFECTS[c.effect]){const e=CARD_EFFECTS[c.effect];bits.push(e.text+' +'+amount(e,c.effectLevel)+' (턴당 1회)');}
@@ -56,6 +59,8 @@ function match(condition,ctx,mode,combat){
   case 'onlyAddAttack':return mode==='attack'&&ops.length>0&&ops.every(x=>x==='+');
   case 'onlyAdd':return ops.length>0&&ops.every(x=>x==='+');
   case 'small':return ctx.value>=1&&ctx.value<=5;
+  case 'unit':return ctx.value===1;
+  case 'smallPrime':return ctx.isPrime&&ctx.value<=5;
   case 'guard':return mode==='guard'&&ctx.value>0;
   case 'repeat':return combat.lastResult!==null&&combat.lastResult===ctx.value;
   case 'increment':return combat.lastResult!==null&&ctx.value===combat.lastResult+1;
@@ -73,7 +78,7 @@ const RELIC_EFFECTS={
  square_charm:{name:'제곱의 부적',condition:'square',action:'shield',amount:5}
 };
 export function planEffects(combat,run,ctx,mode,cards){
- const p={damage:0,shield:0,draw:0,nextDraw:0,nextAp:0,nextAttack:0,nextMul:0,discount:0,penalty:0,used:[],watch:[],badges:[]};
+ const p={damage:0,shield:0,draw:0,ap:0,nextDraw:0,nextAp:0,nextAttack:0,nextMul:0,discount:0,penalty:0,used:[],watch:[],badges:[]};
  const candidates=new Map((combat.effectWatches||[]).map(c=>[c.uid,c]));
  for(const card of cards){
   const e=CARD_EFFECTS[card.effect];if(e){candidates.set(card.uid,card);if(e.duration==='turn')p.watch.push(card);}
@@ -91,13 +96,13 @@ export function planEffects(combat,run,ctx,mode,cards){
 export function applyEffectPlan(combat,p,rng,drawCards){
  combat.effectUsed.push(...p.used);
  for(const card of p.watch)if(!combat.effectWatches.some(c=>c.uid===card.uid))combat.effectWatches.push(card);
- combat.playerShield+=p.shield;combat.nextDraw+=p.nextDraw;combat.nextAp+=p.nextAp;combat.nextAttack+=p.nextAttack;combat.nextMul+=p.nextMul;combat.mulDiscount+=p.discount;
+ combat.playerShield+=p.shield;combat.ap+=p.ap;combat.nextDraw+=p.nextDraw;combat.nextAp+=p.nextAp;combat.nextAttack+=p.nextAttack;combat.nextMul+=p.nextMul;combat.mulDiscount+=p.discount;
  if(p.draw)drawCards(combat,p.draw,rng);
 }
 export function enchantCost(card,action){
  if(action==='cleanse')return card.curse&&!CURSES[card.curse]?.locked?25+Math.abs(card.value)*3:null;
- if(action==='enhance')return CARD_EFFECTS[card.effect]&&(card.effectLevel||0)<1?25+Math.abs(card.value)*4:null;
- if(action==='enchant')return !card.effect&&!card.aoe?20+Math.abs(card.value)*5:null;
+ if(action==='enhance')return CARD_EFFECTS[card.effect]&&CARD_EFFECTS[card.effect].action!=='ap'&&(card.effectLevel||0)<1?20+Math.abs(card.value)*3:null;
+ if(action==='enchant')return !card.effect&&!card.aoe?15+Math.abs(card.value)*4:null;
  return null;
 }
 export function applyEnchant(card,action,effect){

@@ -128,16 +128,13 @@ export function pickUnownedRelic(ownedRelicIds, rng) {
   return candidates[Math.floor(rng() * candidates.length)];
 }
 
-export function generateCardRewards(rng, count = 3) {
-  const pool = [...SPECIAL_CARDS_POOL];
-  const picked = [];
-  for (let i = 0; i < count && pool.length > 0; i++) {
-    const idx = Math.floor(rng() * pool.length);
-    const cursed = rng() < 0.035 && !picked.some(c=>c.curse);
-    const tpl = cursed ? CURSED_CARDS_POOL[Math.floor(rng()*CURSED_CARDS_POOL.length)] : pool.splice(idx, 1)[0];
-    picked.push({ ...tpl });
-  }
-  return picked;
+export function generateCardRewards(rng,count=3,firstReward=false){
+ const groups={normal:SPECIAL_CARDS_POOL.filter(c=>!c.effect&&!c.aoe&&!c.flex),special:SPECIAL_CARDS_POOL.filter(c=>(c.effect||c.flex)&&!c.aoe),aoe:SPECIAL_CARDS_POOL.filter(c=>c.aoe),curse:[...CURSED_CARDS_POOL]};
+ const picked=[];function take(kind){const pool=groups[kind];if(!pool.length)return false;picked.push({...pool.splice(Math.floor(rng()*pool.length),1)[0]});return true;}
+ if(count>0&&firstReward)take('aoe');
+ for(let i=picked.length;i<count;i++){const roll=rng(),kind=roll<.08&&!picked.some(c=>c.curse)?'curse':roll<.26?'aoe':roll<.72?'special':'normal';if(!take(kind)&&!take('special')&&!take('normal')&&!take('aoe'))break;}
+ if(picked.length&&!picked.some(c=>c.effect||c.aoe||c.flex||c.curse)&&groups.special.length){picked.pop();take('special');}
+ return picked;
 }
 
 export function generateShopInventory(runState, rng) {
