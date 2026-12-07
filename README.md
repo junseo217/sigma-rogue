@@ -57,3 +57,5 @@ CLI로는 저장소 루트에서 `npx vercel --prod`.
 ### UI 아트
 
 프레임, 양피지, 문장 타일은 Hypnobius의 [Dark Ages UI v1.0](https://hypnobius.itch.io/)에서 가져왔습니다. 원본 에셋의 라이선스는 [라이선스 파일](assets/dark-ages/LICENSE.txt)을 참고하세요.
+
+한글 픽셀 폰트는 이민서의 [Galmuri11](https://github.com/quiple/galmuri)입니다. [SIL 오픈 폰트 라이선스 1.1](assets/fonts/Galmuri-OFL.md)이 적용됩니다.

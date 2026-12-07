@@ -1,3 +1,17 @@
+@font-face {
+  font-family: Galmuri11;
+  src: url("assets/fonts/Galmuri11.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Galmuri11;
+  src: url("assets/fonts/Galmuri11-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   --bg-deep: #090c12;
   --bg-panel: #111622;
@@ -21,8 +35,8 @@
   --rose: #fb7185;
   --rose-soft: rgba(251, 113, 133, 0.15);
 
-  --font-sans: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, monospace;
+  --font-sans: Galmuri11, "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: Galmuri11, Consolas, "Malgun Gothic", monospace;
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -1400,10 +1414,10 @@ button:disabled {
 .bg-grid {display:none}
 .bg-glow {background:radial-gradient(ellipse at 50% 10%,#51636430,transparent 65%)}
 .top-hud {background:#1b2225f5;border-bottom:1px solid #5b625e;box-shadow:none;padding:9px 20px}
-.brand-mini {font-family:Georgia,serif;background:transparent;border:0;color:var(--amber);font-size:1.15rem}
+.brand-mini {background:transparent;border:0;color:var(--amber);font-size:1.15rem}
 .stat-pill,.hud-btn {background:transparent;border:1px solid #ffffff24;border-radius:5px}
 .hud-btn:hover,.btn-secondary:hover:not(:disabled) {background:#3e4848;border-color:#b7b8a3}
-.title-heading .sigma {font-family:Georgia,serif;color:var(--amber);text-shadow:none}
+.title-heading .sigma {color:var(--amber);text-shadow:none}
 .title-showcase,.class-card,.section-banner,.panel-center,.choice-card,.modal-card {background:#242b2f;border-color:#ffffff24;box-shadow:none}
 .class-card.selected {background:#414337;border-color:var(--amber);box-shadow:none}
 .btn-primary {background:#e9cb8b;color:#29251e;border:1px solid #f4dfad;box-shadow:0 3px 0 #866a3e}
@@ -1478,7 +1492,7 @@ button:disabled {
 .num-card.used-in-expr {opacity:.48;transform:translateY(3px);border-style:dashed}
 .card-hotkey {color:var(--ink);opacity:.75;top:8px;left:9px}
 .card-tag {background:transparent;color:var(--ink);font-size:.68rem;max-width:78%;overflow-wrap:anywhere;text-align:right}
-.card-value {display:grid;place-items:center;min-height:65px;width:100%;font-family:Georgia,'Times New Roman',serif;font-size:3.1rem;color:var(--ink);border:0;border-radius:5px;background:#00000008}
+.card-value {display:grid;place-items:center;min-height:65px;width:100%;font-size:3.1rem;color:var(--ink);border:0;border-radius:5px;background:#00000008}
 .card-value:hover:not(:disabled) {background:#00000010}
 .card-note,.num-card .card-note {color:var(--ink);font-size:.75rem;line-height:1.35;overflow-wrap:anywhere}
 .tweak-mini-btn {background:#ffffff60;border-color:var(--edge);color:var(--ink)}
@@ -1486,7 +1500,7 @@ button:disabled {
 .choice-card {border-radius:8px}
 .choice-card:hover:not(:disabled) {border-color:var(--amber)}
 .deck-mini-card {background:#ede3cc;color:#322c24;border-color:#aa956d}
-.deck-mini-val {color:#322c24;font-family:Georgia,serif}
+.deck-mini-val {color:#322c24}
 .deck-mini-card .card-note,.deck-mini-card .result-sub {color:#514638}
 .enchant-select {background:#242b2f;color:#f4eee2}
 button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid #f1cb83;outline-offset:3px}
@@ -1641,10 +1655,6 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid
 
 .num-card::before { border-radius: 0; }
 
-:is(.btn-primary, .btn-secondary, .btn-cast, .btn-end-turn, .op-btn, .hud-btn) {
-  box-shadow: inset 0 2px 0 #fff2, 3px 3px 0 #160f0b;
-}
-
 :is(.hp-bar-track, .player-hp-track, .compact-hp-track,
     .hp-bar-fill, .player-hp-track > div, .compact-hp-track > span) {
   border-radius: 0;
@@ -1767,6 +1777,120 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid
 }
 
 .starter-card-action { border-color: #8c6d39; }
+
+/* Stretch the button faces, keeping the engraved corners and edges intact. */
+:is(.btn-primary, .btn-secondary, .btn-cast, .btn-end-turn, .hud-btn, .mode-btn,
+    .op-btn, .tweak-mini-btn, .starter-card-action) {
+  --button-art: url("assets/dark-ages/button-iron.png");
+  border: 6px solid transparent;
+  border-inline-width: 12px;
+  border-image: var(--button-art) 5 12 fill stretch;
+  background: transparent;
+  color: #fff2d5;
+  box-shadow: none;
+  text-shadow: 1px 2px #101820;
+  image-rendering: pixelated;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+:is(.btn-primary, .btn-cast, .btn-end-turn, .mode-btn.active-attack,
+    .mode-btn.active-guard, .starter-choice[aria-pressed="true"] .starter-card-action) {
+  --button-art: url("assets/dark-ages/button-gold.png");
+}
+
+:is(.btn-primary, .btn-secondary, .btn-cast, .btn-end-turn) {
+  min-height: 42px;
+  padding: 4px 9px;
+}
+
+#btn-start-run {
+  position: relative;
+  min-height: 52px;
+  padding-inline: 15px;
+  font-size: 1.125rem;
+}
+
+#btn-start-run::before {
+  content: "";
+  position: absolute;
+  inset: auto auto 100% 50%;
+  width: 49px;
+  height: 12px;
+  translate: -50% 2px;
+  background: url("assets/dark-ages/button-crest.png") center bottom / contain no-repeat;
+  pointer-events: none;
+}
+
+:is(.btn-cast.guard-mode, .btn-cast.zero-mode, .mode-btn.active-attack, .mode-btn.active-guard),
+:is(.btn-secondary, .btn-end-turn, .op-btn, .hud-btn):not(:disabled):hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+.mode-btn:is(.active-attack, .active-guard) {
+  border: 6px solid transparent;
+  border-inline-width: 12px;
+  border-image: var(--button-art) 5 12 fill stretch;
+}
+
+.btn-cast.guard-mode, .mode-btn.active-guard { color: #e0ffec; }
+.btn-cast.zero-mode { color: #f4dbff; }
+.mode-btn.active-attack { color: #ffe1d8; }
+
+:is(.hud-btn, .mode-btn) {
+  min-height: 36px;
+  padding: 3px 4px;
+}
+
+.hud-btn.icon-only { padding: 0; }
+
+:is(.op-btn, .tweak-mini-btn) {
+  --button-art: url("assets/dark-ages/button-key.png");
+  border-width: 6px;
+  border-image-slice: 7 fill;
+}
+
+.op-btn { min-width: 38px; padding: 0 4px; }
+.tweak-mini-btn { min-width: 27px; padding: 0; }
+.badge-mini { border-radius: 0; }
+
+.starter-card-action {
+  width: auto;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 2px 3px;
+}
+
+:is(.class-card, .choice-card, .door-card) {
+  border: 7px solid transparent;
+  border-radius: 0;
+  border-image: url("assets/dark-ages/button-key.png") 7 stretch;
+  image-rendering: pixelated;
+}
+
+.class-card.selected,
+:is(.choice-card.selected, .choice-card[aria-pressed="true"], .door-card.picked) {
+  border-image-source: url("assets/dark-ages/button-gold.png");
+  border-image-slice: 5 12;
+}
+
+:is(.btn-primary, .btn-secondary, .btn-cast, .btn-end-turn, .hud-btn, .mode-btn,
+    .op-btn, .tweak-mini-btn):not(:disabled):hover,
+.starter-choice:hover .starter-card-action {
+  filter: brightness(1.22);
+  transform: none;
+}
+
+:is(.btn-primary, .btn-secondary, .btn-cast, .btn-end-turn, .hud-btn, .mode-btn,
+    .op-btn, .tweak-mini-btn):not(:disabled):active {
+  filter: brightness(.88);
+  transform: translateY(2px);
+}
+
+input, select { font-family: var(--font-sans); }
+.title-heading { font-size: clamp(1.5rem, 4vw, 3rem); line-height: 1.2; }
+.title-heading .sigma { font-size: clamp(2.25rem, 6vw, 4.5rem); }
 
 @media (max-width: 600px) {
   .class-grid { grid-template-columns: 1fr; }
