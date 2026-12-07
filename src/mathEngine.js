@@ -272,10 +272,7 @@ export function isFibonacci(n) {
 }
 
 export function getTermMultiplier(numCount) {
-  if (numCount >= 5) return 2.0;
-  if (numCount === 4) return 1.6;
-  if (numCount === 3) return 1.35;
-  if (numCount === 2) return 1.15;
+  // Number of cards no longer multiplies damage.
   return 1.0;
 }
 

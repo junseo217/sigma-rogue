@@ -7,11 +7,15 @@ export const CARD_EFFECTS={
  small_draw:{name:'작은 수의 지혜',condition:'small',action:'nextDraw',amount:1,text:'결과 1~5: 다음 턴 드로우'},
  guard_link:{name:'공수의 전환',condition:'guard',action:'nextAttack',amount:3,text:'방어 수식: 이번 턴 다음 공격 피해'},
  repeat_draw:{name:'연산의 순환',condition:'repeat',action:'draw',amount:1,text:'직전 수식과 같은 결과: 드로우'},
+ sub_charge:{name:'연산 축적',condition:'smallSub',action:'nextMul',amount:1,text:'뺄셈 포함 1~3 결과: 다음 턴 곱셈 충전'},
+ add_discount:{name:'기초의 정리',condition:'onlyAdd',action:'discount',amount:1,text:'덧셈 전용 수식: 이번 턴 다음 곱셈 AP 할인'},
+ inverse_draw:{name:'역산의 원리',condition:'inverseOne',action:'nextDraw',amount:2,text:'나눗셈 포함 결과 1: 다음 턴 드로우'},
  watch_add:{name:'가법의 서약',condition:'add',action:'shield',amount:3,text:'사용 후 이번 턴 첫 덧셈 수식: 방어도',duration:'turn'}
 };
 export const CURSES={
  add_penalty:{name:'가법의 저주',condition:'add',amount:5,text:'덧셈 포함 수식 최종 피해/기본 방어도 -5'},
- mul_penalty:{name:'곱셈의 저주',condition:'multiply',amount:6,text:'곱셈 포함 수식 최종 피해/기본 방어도 -6'}
+ mul_penalty:{name:'곱셈의 저주',condition:'multiply',amount:6,text:'곱셈 포함 수식 최종 피해/기본 방어도 -6'},
+ sealed_power:{name:'봉인된 지수',condition:'strongOp',amount:8,locked:true,text:'곱셈·거듭제곱·팩토리얼 포함 수식 최종 피해/기본 방어도 -8 (해주 불가)'}
 };
 export const STRATEGIES={
  additive:{name:'가법주의',condition:'onlyAdd',action:'shield',amount:4,text:'턴당 첫 덧셈 전용 수식: 방어도 +4'},
@@ -19,6 +23,10 @@ export const STRATEGIES={
  restraint:{name:'절제의 미학',condition:'small',action:'nextAp',amount:1,text:'턴당 첫 1~5 결과: 다음 턴 AP +1'},
  diversity:{name:'연산 다양성',condition:'diverse',action:'shield',amount:6,text:'한 턴에 서로 다른 연산자 3종 사용 시 방어도 +6 (턴당 1회)'},
  symmetry:{name:'대칭성',condition:'repeat',action:'shield',amount:6,text:'직전 수식과 동일한 결과: 방어도 +6 (턴당 1회)'},
+ sub_training:{name:'차분 연구',condition:'smallSub',action:'nextMul',amount:1,text:'턴당 첫 뺄셈 포함 1~3 결과: 다음 턴 곱셈 충전 +1'},
+ additive_training:{name:'가법의 기초',condition:'onlyAdd',action:'discount',amount:1,text:'턴당 첫 덧셈 전용 수식: 이번 턴 다음 곱셈 AP -1'},
+ inverse_training:{name:'역원의 연구',condition:'inverseOne',action:'nextDraw',amount:2,text:'턴당 첫 나눗셈 포함 결과 1: 다음 턴 드로우 +2'},
+ patient_training:{name:'도약의 준비',endTurn:true,text:'수식을 1회 이상 발동하고 모든 결과가 10 미만인 턴 종료 시 다음 턴 AP +1'},
  sequence:{name:'수열 연구',condition:'increment',action:'draw',amount:1,text:'직전 결과보다 정확히 1 큰 결과: 드로우 +1 (턴당 1회)'}
 };
 function amount(e,level=0){return e.amount+(level||0)*(['shield','damage','nextAttack'].includes(e.action)?2:1);}
@@ -34,6 +42,9 @@ function match(condition,ctx,mode,combat){
  switch(condition){
   case 'add':return ops.includes('+');
   case 'multiply':return ops.includes('*');
+  case 'strongOp':return ops.some(o=>['*','^','!'].includes(o));
+  case 'smallSub':return ops.includes('-')&&ctx.value>=1&&ctx.value<=3;
+  case 'inverseOne':return ops.includes('/')&&ctx.value===1;
   case 'prime':return ctx.isPrime;
   case 'fib':return ctx.isFibonacci;
   case 'square':return ctx.isSquare;
@@ -49,13 +60,16 @@ function match(condition,ctx,mode,combat){
  }
 }
 const RELIC_EFFECTS={
+ sub_abacus:{name:'차분의 주판',condition:'smallSub',action:'nextMul',amount:1},
+ addition_lens:{name:'가법의 렌즈',condition:'onlyAdd',action:'discount',amount:1},
+ inverse_key:{name:'역원의 열쇠',condition:'inverseOne',action:'nextDraw',amount:2},
  prime_oracle:{name:'소수의 예언서',condition:'prime',action:'nextDraw',amount:1},
  additive_shield:{name:'덧셈의 수호석',condition:'add',action:'shield',amount:3},
  fibonacci_scroll:{name:'피보나치 두루마리',condition:'fib',action:'draw',amount:1},
  square_charm:{name:'제곱의 부적',condition:'square',action:'shield',amount:5}
 };
 export function planEffects(combat,run,ctx,mode,cards){
- const p={damage:0,shield:0,draw:0,nextDraw:0,nextAp:0,nextAttack:0,penalty:0,used:[],watch:[],badges:[]};
+ const p={damage:0,shield:0,draw:0,nextDraw:0,nextAp:0,nextAttack:0,nextMul:0,discount:0,penalty:0,used:[],watch:[],badges:[]};
  const candidates=new Map((combat.effectWatches||[]).map(c=>[c.uid,c]));
  for(const card of cards){
   const e=CARD_EFFECTS[card.effect];if(e){candidates.set(card.uid,card);if(e.duration==='turn')p.watch.push(card);}
@@ -66,18 +80,18 @@ export function planEffects(combat,run,ctx,mode,cards){
   const a=amount(e,level);p[e.action]+=a;p.used.push(key);p.badges.push(e.name+' +'+a);
  }
  for(const [uid,card] of candidates){const e=CARD_EFFECTS[card.effect];if(e)add('card:'+uid,e,card.effectLevel);}
- for(const id of new Set((run.equippedStrategies||[]).slice(0,3))){const e=STRATEGIES[id];if(e)add('strategy:'+id,e);}
+ for(const id of new Set((run.equippedStrategies||[]).slice(0,3))){const e=STRATEGIES[id];if(e&&!e.endTurn)add('strategy:'+id,e);}
  for(const id of run.relics){const e=RELIC_EFFECTS[id];if(e)add('relic:'+id,e);}
  return p;
 }
 export function applyEffectPlan(combat,p,rng,drawCards){
  combat.effectUsed.push(...p.used);
  for(const card of p.watch)if(!combat.effectWatches.some(c=>c.uid===card.uid))combat.effectWatches.push(card);
- combat.playerShield+=p.shield;combat.nextDraw+=p.nextDraw;combat.nextAp+=p.nextAp;combat.nextAttack+=p.nextAttack;
+ combat.playerShield+=p.shield;combat.nextDraw+=p.nextDraw;combat.nextAp+=p.nextAp;combat.nextAttack+=p.nextAttack;combat.nextMul+=p.nextMul;combat.mulDiscount+=p.discount;
  if(p.draw)drawCards(combat,p.draw,rng);
 }
 export function enchantCost(card,action){
- if(action==='cleanse')return card.curse?25+Math.abs(card.value)*3:null;
+ if(action==='cleanse')return card.curse&&!CURSES[card.curse]?.locked?25+Math.abs(card.value)*3:null;
  if(action==='enhance')return CARD_EFFECTS[card.effect]&&(card.effectLevel||0)<1?25+Math.abs(card.value)*4:null;
  if(action==='enchant')return !card.effect?20+Math.abs(card.value)*5:null;
  return null;
@@ -88,4 +102,11 @@ export function applyEnchant(card,action,effect){
  if(action==='enhance')card.effectLevel=1;
  if(action==='enchant'){if(!CARD_EFFECTS[effect])return false;card.effect=effect;card.effectLevel=0;card.kind=card.curse?'curse':'special';card.tag=CARD_EFFECTS[effect].name;}
  return true;
+}
+
+// End-turn triggers require at least one completed formula.
+export function applyEndTurnEffects(combat,run,events){
+ if(!combat.turnFormulaCount||combat.turnMaxResult>=10)return;
+ if(run.relics.includes('patience_hourglass')){combat.nextAp++;events.push('절제의 모래시계: 다음 턴 AP +1');}
+ if((run.equippedStrategies||[]).slice(0,3).includes('patient_training')){combat.nextAp++;events.push('도약의 준비: 다음 턴 AP +1');}
 }

@@ -9,7 +9,7 @@ export const PLAYER_CLASSES = [
     gold: 60,
     desc: '균형 잡힌 수식 마법사. 기본 사칙연산과 안정적인 숫자 덱으로 출발합니다.',
     meta: 'HP 62 · 시작 덱 11장 · × 1회/턴',
-    deck: [1, 2, 2, 3, 3, 4, 5, 6, 7, 8, 9],
+    deck: [1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7],
     operators: { '+': Infinity, '-': Infinity, '*': 1, '/': 1 },
     startRelic: 'abacus_core'
   },
@@ -21,7 +21,7 @@ export const PLAYER_CLASSES = [
     gold: 50,
     desc: '소수(Prime) 공명에 특화된 학자. 소수 수식으로 방어를 뚫고 강력한 피해를 입힙니다.',
     meta: 'HP 54 · 소수 덱 · 에라토스테네스 유물',
-    deck: [2, 2, 3, 3, 5, 5, 7, 11, 1, 4],
+    deck: [2, 2, 3, 3, 5, 5, 7, 6, 1, 4],
     operators: { '+': Infinity, '-': Infinity, '*': 1, '%': 2 },
     startRelic: 'eratosthenes_sieve'
   },
@@ -33,7 +33,7 @@ export const PLAYER_CLASSES = [
     gold: 45,
     desc: '완전제곱수와 제곱근(√)을 다루는 방어형 술사. 0과 1의 조화를 활용합니다.',
     meta: 'HP 68 · √ 룬 보유 · 방어 특화',
-    deck: [0, 1, 2, 3, 4, 4, 6, 8, 9, 12],
+    deck: [0, 1, 2, 3, 4, 4, 5, 6, 6, 9],
     operators: { '+': Infinity, '-': Infinity, '*': 1, 'sqrt': 1 },
     startRelic: 'pythagoras_tablet'
   }
@@ -42,32 +42,39 @@ export const PLAYER_CLASSES = [
 export const OPERATOR_INFO = {
   '+': { symbol: '+', name: '덧셈', desc: '무제한 사용 가능' },
   '-': { symbol: '-', name: '뺄셈', desc: '무제한 사용 가능' },
-  '*': { symbol: '×', name: '곱셈 룬', desc: '강력한 수식 확장을 위한 곱셈 (턴당 제한)' },
+  '*': { symbol: '×', name: '곱셈 룬', desc: '곱셈 1회당 AP +1, 턴당 충전 제한' },
   '/': { symbol: '÷', name: '나눗셈 룬', desc: '정확히 떨어지는 정수/유리수 나눗셈 (턴당 제한)' },
   '%': { symbol: 'mod', name: '모듈로 룬', desc: '나머지 연산 (음수도 양의 나머지로 변환)' },
-  '^': { symbol: '^', name: '거듭제곱 룬', desc: '지수 0~8까지 거듭제곱' },
+  '^': { symbol: '^', name: '거듭제곱 룬', desc: '지수 0~8, 1회당 AP +2' },
   'sqrt': { symbol: '√(', name: '제곱근 룬', desc: '완전제곱수의 제곱근 추출' },
-  '!': { symbol: '!', name: '팩토리얼 룬', desc: '0! ~ 7! 계승 계산 (예: 4! = 24)' }
+  '!': { symbol: '!', name: '팩토리얼 룬', desc: '0! ~ 7!, 1회당 AP +2' }
 };
 
 export const SPECIAL_CARDS_POOL = [
- ...[5,6,7,8,9,10,11,12,13,14,16,21,4,3,2,1,0,6,8,10].map(value=>({value,tag:'기본',kind:'standard'})),
+ ...[1,2,3,4,5,6,1,2,3,4,5,6,4,5,6,0,2,3,5,6,7,8,9].map(value=>({value,tag:value>=7?'고수치':'기본',kind:'standard'})),
  {value:2,tag:'덧셈의 가호',kind:'special',effect:'add_guard'},
  {value:3,tag:'소수의 예언',kind:'special',effect:'prime_draw'},
- {value:4,tag:'짝수의 장벽',kind:'special',effect:'even_guard'},
+ {value:3,tag:'짝수의 장벽',kind:'special',effect:'even_guard'},
  {value:3,tag:'가법의 검',kind:'special',effect:'add_attack'},
  {value:1,tag:'작은 수의 지혜',kind:'special',effect:'small_draw'},
  {value:2,tag:'공수의 전환',kind:'special',effect:'guard_link'},
  {value:3,tag:'연산의 순환',kind:'special',effect:'repeat_draw'},
  {value:2,tag:'가법의 서약',kind:'special',effect:'watch_add'},
- {value:5,tag:'유연 ±1',kind:'flex',flex:true}
+ {value:3,tag:'유연 ±1',kind:'flex',flex:true},
+ {value:2,tag:'연산 축적',kind:'special',effect:'sub_charge'},
+ {value:1,tag:'기초의 정리',kind:'special',effect:'add_discount'},
+ {value:2,tag:'역산의 원리',kind:'special',effect:'inverse_draw'}
 ];
 export const CURSED_CARDS_POOL=[
- {value:15,tag:'가법의 저주',kind:'curse',curse:'add_penalty'},
+ {value:9,tag:'봉인된 지수',kind:'curse',curse:'sealed_power'},
  {value:5,tag:'위태로운 장벽',kind:'curse',effect:'even_guard',curse:'mul_penalty'}
 ];
 
 export const RELICS = {
+ sub_abacus:{id:'sub_abacus',name:'차분의 주판',icon:'➖',desc:'턴당 첫 뺄셈 포함 1~3 수식: 다음 턴 곱셈 충전 +1.',rarity:'uncommon'},
+ addition_lens:{id:'addition_lens',name:'가법의 렌즈',icon:'➕',desc:'턴당 첫 덧셈 전용 수식: 이번 턴 다음 곱셈 수식 AP -1.',rarity:'rare'},
+ inverse_key:{id:'inverse_key',name:'역원의 열쇠',icon:'🔑',desc:'턴당 첫 나눗셈 포함 결과 1: 다음 턴 드로우 +2.',rarity:'uncommon'},
+ patience_hourglass:{id:'patience_hourglass',name:'절제의 모래시계',icon:'⌛',desc:'한 턴에 수식을 1회 이상 발동하고 모든 결과가 10 미만이면 다음 턴 AP +1.',rarity:'rare'},
  prime_oracle:{id:'prime_oracle',name:'소수의 예언서',icon:'📖',desc:'턴당 첫 소수 결과: 다음 턴 드로우 +1.',rarity:'uncommon'},
  additive_shield:{id:'additive_shield',name:'덧셈의 수호석',icon:'🛡️',desc:'턴당 첫 덧셈 수식: 방어도 +3.',rarity:'uncommon'},
  fibonacci_scroll:{id:'fibonacci_scroll',name:'피보나치 두루마리',icon:'🌀',desc:'턴당 첫 피보나치 결과: 드로우 +1.',rarity:'uncommon'},

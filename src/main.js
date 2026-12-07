@@ -27,6 +27,7 @@ import {
 } from './combat.js';
 import { sfx } from './audio.js';
 import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant } from './effects.js';
+import { formulaCost, highCardCost, OP_AP_COST } from './balance.js';
 
 const STORAGE_KEY = 'sigma_rogue_records_v1';
 
@@ -513,6 +514,7 @@ function renderCombat() {
     }
   }
 
+  if(state.tokens.length){const cost=formulaCost(state.tokens,c.mulDiscount);castBtnLabel+=' · AP '+cost.apCost;}
   const badgesHtml = (prev.badges || [])
     .map((b) => `<span class="resonance-badge ${prev.isQED ? 'badge-qed' : 'badge-prime'}">${b}</span>`)
     .join('');
@@ -600,13 +602,14 @@ function renderCombat() {
           <div class="result-preview-box ${resultBoxClass}">
             <div class="result-main">${resultDisplay}</div>
             <div class="result-sub">${subDisplay}</div>
+            ${state.tokens.length?`<div class="result-sub">필요 AP ${formulaCost(state.tokens,c.mulDiscount).apCost} / 보유 ${c.ap}</div>`:''}
           </div>
         </div>
 
         <div class="resonance-strip">
           <div class="resonance-tags">
             ${badgesHtml || '<span class="result-sub">조건에 맞는 카드와 유물 효과가 여기에 표시됩니다.</span>'}
-            ${(c.nextDraw||c.nextAp||c.nextAttack)?`<span class="resonance-badge">예약: 다음 턴 드로우 +${c.nextDraw} / AP +${c.nextAp} · 다음 공격 +${c.nextAttack}</span>`:''}
+            ${(c.nextDraw||c.nextAp||c.nextAttack||c.nextMul||c.mulDiscount)?`<span class="resonance-badge">예약: 다음 턴 드로우 +${c.nextDraw} / AP +${c.nextAp} / × 충전 +${c.nextMul} · 다음 공격 +${c.nextAttack} · 곱셈 AP 할인 ${c.mulDiscount}</span>`:''}
           </div>
           <div class="forge-controls">
             <button id="btn-undo" class="btn-secondary" ${state.tokens.length === 0 ? 'disabled' : ''}>⌫ 되돌리기</button>
@@ -630,7 +633,7 @@ function renderCombat() {
                 return `
                   <button class="op-btn" data-op="${op}" ${disabled ? 'disabled' : ''} title="${info.name}: ${info.desc}">
                     <span>${info.symbol}</span>
-                    <span class="op-charge">${Number.isFinite(rem) ? rem : '∞'}</span>
+                    <span class="op-charge">${Number.isFinite(rem) ? rem : '∞'}</span>${OP_AP_COST[op]?`<small>AP +${OP_AP_COST[op]}</small>`:''}
                   </button>
                 `;
               })
@@ -661,7 +664,7 @@ function renderCombat() {
               return `
                 <div class="num-card ${specialCls} ${used ? 'used-in-expr' : ''}">
                   <span class="card-hotkey">${idx + 1}</span>
-                  <span class="card-tag">${card.tag}</span>
+                  <span class="card-tag">${card.tag}${highCardCost(effVal)?' · AP+1':''}</span>
                   <button class="card-value" data-card-uid="${card.uid}" ${used ? 'disabled' : ''}>${effVal}</button>
                   ${
                     card.flex && !used
@@ -935,7 +938,7 @@ function renderReward() {
             (card, i) => `
           <button class="choice-card" data-reward-card="${i}" ${rw.cardPicked ? 'disabled' : ''}>
             <div class="choice-title">
-              <span>숫자 [ ${card.value} ]</span>
+              <span>숫자 [ ${card.value} ]${highCardCost(card.value)?' · AP+1':''}</span>
               <span class="badge-mini">${card.tag}</span>
             </div>
             <div class="choice-desc">${cardDescription(card)}</div>
@@ -1061,7 +1064,7 @@ function renderShop() {
             (slot, idx) => `
           <button class="choice-card" data-buy-card="${idx}" ${slot.sold || r.gold < slot.price ? 'disabled' : ''}>
             <div class="choice-title">
-              <span>숫자 [ ${slot.item.value} ] (${slot.item.tag})</span>
+              <span>숫자 [ ${slot.item.value} ] (${slot.item.tag})${highCardCost(slot.item.value)?' · AP+1':''}</span>
               <span class="price-tag">${slot.sold ? '판매됨' : `${slot.price} ◈`}</span>
             </div>
             <div class="choice-desc">${cardDescription(slot.item)}</div>
@@ -1192,7 +1195,7 @@ function renderRest() {
               (c, i) => `
             <button class="choice-card" data-upg-idx="${i}">
               <div class="deck-mini-val">${c.value} → ${c.value + 1}</div>
-              <div class="choice-desc">${c.tag} · 유연 ±1 부여</div>
+              <div class="choice-desc">${c.tag} · 유연 ±1 부여${highCardCost(c.value+1)?' · 강화 후 AP+1':''}</div>
             </button>
           `
             )
@@ -1245,7 +1248,7 @@ function renderRest() {
 
         <button class="choice-card" id="btn-rest-enchant"><div class="choice-title">인챈트</div><div class="choice-desc">효과 없는 카드에 효과 부여 (20 + 숫자 절댓값 × 5 골드)</div></button>
         <button class="choice-card" id="btn-rest-enhance"><div class="choice-title">효과 강화</div><div class="choice-desc">기존 효과 1회 강화 (25 + 숫자 절댓값 × 4 골드)</div></button>
-        <button class="choice-card" id="btn-rest-cleanse"><div class="choice-title">저주 제거</div><div class="choice-desc">좋은 효과는 유지 (25 + 숫자 절댓값 × 3 골드)</div></button>
+        <button class="choice-card" id="btn-rest-cleanse"><div class="choice-title">저주 제거</div><div class="choice-desc">해주 가능한 저주만 제거, 좋은 효과 유지 (25 + 숫자 절댓값 × 3 골드)</div></button>
         <button class="choice-card" id="btn-rest-op">
           <div class="choice-title"><span>× 곱셈 룬 연성</span><span class="price-tag">× 충전 +1</span></div>
           <div class="choice-desc">매 턴 사용할 수 있는 곱셈(×) 룬의 횟수를 영구히 +1 늘립니다.</div>
@@ -1637,6 +1640,7 @@ function openGuideModal() {
       <button class="hud-btn" data-close-modal>닫기</button>
     </div>
     <div class="resonance-preview-list">
+      <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 1 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
       <div class="resonance-item">
         <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
         <div class="resonance-text">Q.E.D. 증명 인장 보유 시만 발동. 저주로 위력이 감소하면 발동하지 않음.</div>

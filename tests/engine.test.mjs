@@ -233,9 +233,9 @@ test('base resonance removed, cards and next-turn bonuses, curses',()=>{
  const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=5;
  c.hand=[{uid:'a',value:2,effect:'add_guard'},{uid:'b',value:3,effect:'prime_draw'},{uid:'c',value:8,curse:'add_penalty'},{uid:'e',value:1}];
  const tokens=[num(2,'a'),op('+'),num(3,'b')],p=previewFormula(c,run,tokens,'attack',0);
- assert.equal(p.isQED,false);assert.equal(p.piercesShield,false);assert.equal(p.finalDamage,6);assert.equal(c.nextDraw,0);
+ assert.equal(p.isQED,false);assert.equal(p.piercesShield,false);assert.equal(p.finalDamage,5);assert.equal(c.nextDraw,0);
  c.enemies[0].hp=100;assert.equal(castFormula(c,run,tokens,'attack',0,rng).ok,true);assert.equal(c.playerShield,3);assert.equal(c.nextDraw,1);assert.equal(c.nextAp,1);
- assert.equal(previewFormula(c,run,[num(8,'c'),op('+'),num(1,'e')],'attack',0).finalDamage,5);
+ assert.equal(previewFormula(c,run,[num(8,'c'),op('+'),num(1,'e')],'attack',0).finalDamage,4);
  endPlayerTurn(c,run,rng);assert.equal(c.ap,4);assert.equal(c.hand.length,6);assert.equal(c.nextDraw,0);
 });
 test('enchant costs and curse removal preserve benefits',()=>{
@@ -251,6 +251,54 @@ test('turn watch and next attack resolve only on valid casts',()=>{
  c.hand=[{uid:'w',value:2,effect:'watch_add'},{uid:'g',value:2,effect:'guard_link'},{uid:'a',value:3},{uid:'b',value:4}];
  assert.equal(castFormula(c,run,[num(2,'w')],'attack',0,rng).ok,true);assert.equal(c.playerShield,0);
  assert.equal(castFormula(c,run,[num(2,'g')],'guard',0,rng).ok,true);assert.equal(c.nextAttack,3);
- const tok=[num(3,'a'),op('+'),num(4,'b')];assert.equal(previewFormula(c,run,tok,'attack',0).finalDamage,11);
+ const tok=[num(3,'a'),op('+'),num(4,'b')];assert.equal(previewFormula(c,run,tok,'attack',0).finalDamage,10);
  assert.equal(castFormula(c,run,tok,'attack',0,rng).ok,true);assert.equal(c.nextAttack,0);assert.equal(c.playerShield,5);
+});
+
+import { formulaCost, scaledPower } from '../src/balance.js';
+import { PLAYER_CLASSES, SPECIAL_CARDS_POOL, CURSED_CARDS_POOL } from '../src/gameData.js';
+test('AP and diminishing returns: boundaries and no stacking high-card surcharge',()=>{
+ assert.equal(formulaCost([num(7),op('+'),num(9)]).apCost,2);
+ assert.equal(formulaCost([num(6),op('*'),num(6)]).apCost,2);
+ assert.equal(formulaCost([num(7),op('^'),num(3)]).apCost,4);
+ assert.equal(formulaCost([num(6),{type:'postfix',op:'!'}]).apCost,3);
+ assert.equal(formulaCost([num(7),op('*'),num(8),op('*'),num(3)],1).apCost,3);
+ for(const [x,y] of [[0,0],[20,20],[50,32],[100,37],[46656,60]])assert.equal(scaledPower(x),y);
+ assert.equal(Math.round(scaledPower(36)),26);assert.equal(Math.round(scaledPower(720)),49);
+ assert.ok(PLAYER_CLASSES.every(cls=>cls.deck.every(v=>v<=9)));
+ assert.ok(SPECIAL_CARDS_POOL.every(card=>card.value<=9));
+ assert.ok(CURSED_CARDS_POOL.every(card=>card.value<=9));
+});
+function balanceRun(relics=[],strategies=[]){return {hp:100,maxHp:100,gold:0,deck:[],operators:{'+':Infinity,'-':Infinity,'*':2,'/':2,'^':1,'!':1},relics,equippedStrategies:strategies,totalQedKills:0,bestDamage:0};}
+test('preview and cast enforce AP exactly; invalid cast consumes nothing; guard is scaled',()=>{
+ const rng=createRng('AP');const run=balanceRun();const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;
+ c.hand=[{uid:'a',value:7},{uid:'b',value:3},{uid:'c',value:6},{uid:'d',value:6}];
+ const pow=[num(7,'a'),op('^'),num(3,'b')];
+ assert.equal(previewFormula(c,run,pow,'attack',0).apCost,4);assert.equal(castFormula(c,run,pow,'attack',0,rng).ok,false);
+ assert.equal(c.ap,3);assert.equal(c.hand.length,4);assert.equal(c.opCharges['^'],1);
+ const mul=[num(6,'c'),op('*'),num(6,'d')];const p=previewFormula(c,run,mul,'guard',0);assert.equal(p.apCost,2);assert.equal(p.shieldGain,18);
+ assert.equal(castFormula(c,run,mul,'guard',0,rng).ok,true);assert.equal(c.ap,1);assert.equal(c.playerShield,18);assert.equal(c.opCharges['*'],1);
+});
+test('discount applies to a later multiplication only, is consumed, and next-turn bonuses reset',()=>{
+ const rng=createRng('LINK');const run=balanceRun(['addition_lens','sub_abacus','patience_hourglass'],['patient_training']);const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;
+ c.hand=[{uid:'a',value:1},{uid:'b',value:2},{uid:'c',value:2},{uid:'d',value:3},{uid:'e',value:3},{uid:'f',value:2}];
+ assert.equal(castFormula(c,run,[num(1,'a'),op('+'),num(2,'b')],'guard',0,rng).ok,true);assert.equal(c.mulDiscount,1);
+ const mul=[num(2,'c'),op('*'),num(3,'d')];assert.equal(previewFormula(c,run,mul,'attack',0).apCost,1);assert.equal(c.mulDiscount,1);
+ assert.equal(castFormula(c,run,mul,'attack',0,rng).ok,true);assert.equal(c.mulDiscount,0);
+ assert.equal(castFormula(c,run,[num(3,'e'),op('-'),num(2,'f')],'guard',0,rng).ok,true);assert.equal(c.nextMul,1);
+ endPlayerTurn(c,run,rng);assert.equal(c.ap,5);assert.equal(c.opCharges['*'],3);assert.equal(c.nextMul,0);assert.equal(c.turnFormulaCount,0);assert.equal(c.mulDiscount,0);
+ endPlayerTurn(c,run,rng);assert.equal(c.ap,3);assert.equal(c.opCharges['*'],2);
+});
+test('large formula blocks patience and inverse relic schedules two draws',()=>{
+ const rng=createRng('PATIENCE');const run=balanceRun(['inverse_key','patience_hourglass']);const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;
+ c.hand=[{uid:'a',value:5},{uid:'b',value:5},{uid:'c',value:5},{uid:'d',value:5}];
+ assert.equal(castFormula(c,run,[num(5,'a'),op('/'),num(5,'b')],'guard',0,rng).ok,true);assert.equal(c.nextDraw,2);
+ assert.equal(castFormula(c,run,[num(5,'c'),op('*'),num(5,'d')],'attack',0,rng).ok,true);endPlayerTurn(c,run,rng);assert.equal(c.ap,3);
+});
+test('sealed high card cannot be cleansed and strong operator penalty applies after scaling',()=>{
+ const rng=createRng('CURSE');const run=balanceRun();const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;
+ const cursed={uid:'a',value:9,curse:'sealed_power',kind:'curse'};c.hand=[cursed,{uid:'b',value:2}];
+ assert.equal(enchantCost(cursed,'cleanse'),null);assert.equal(applyEnchant(cursed,'cleanse'),false);
+ const mul=previewFormula(c,run,[num(9,'a'),op('*'),num(2,'b')],'attack',0);assert.equal(mul.apCost,3);assert.equal(mul.finalDamage,10);
+ assert.equal(previewFormula(c,run,[num(9,'a'),op('+'),num(2,'b')],'attack',0).finalDamage,11);
 });

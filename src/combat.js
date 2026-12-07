@@ -1,7 +1,8 @@
 // Tactical Mathematical Combat Engine
 
 import { ENEMY_TEMPLATES } from './gameData.js';
-import { planEffects, applyEffectPlan } from './effects.js';
+import { planEffects, applyEffectPlan, applyEndTurnEffects } from './effects.js';
+import { formulaCost, scaledPower } from './balance.js';
 import {
   evaluateTokens,
   analyzeFormulaContext,
@@ -98,7 +99,7 @@ export function createCombatState(runState, encounterIds, rng, isEliteOrBoss = f
     gaussUsedThisTurn: false,
     zeroUsedThisTurn: false,
     fibDrawCountThisTurn: 0,
-    effectUsed:[],effectWatches:[],turnOps:[],lastResult:null,nextDraw:0,nextAp:0,nextAttack:0,
+    effectUsed:[],effectWatches:[],turnOps:[],lastResult:null,nextDraw:0,nextAp:0,nextAttack:0,nextMul:0,mulDiscount:0,turnFormulaCount:0,turnMaxResult:0,
     isEliteOrBoss,
     finished: false,
     victory: false,
@@ -153,9 +154,9 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
     };
   }
 
-  // Check AP
-  if (combat.ap < 1) {
-    return { canCast: false, evalRes, reason: '연산 에너지(AP)가 부족합니다' };
+  const cost=formulaCost(tokens,combat.mulDiscount);
+  if (combat.ap < cost.apCost) {
+    return { canCast: false, evalRes, ...cost, reason: 'AP 부족: '+cost.apCost+' 필요 / '+combat.ap+' 보유' };
   }
 
   // Check operator charges
@@ -168,7 +169,7 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
   for (const [op, cnt] of Object.entries(usedCounts)) {
     const avail = combat.opCharges[op] ?? 0;
     if (cnt > avail) {
-      return { canCast: false, evalRes, reason: `연산자 [${op}] 충전 횟수가 부족합니다` };
+      return { canCast: false, evalRes, ...cost, reason: `연산자 [${op}] 충전 횟수가 부족합니다` };
     }
   }
 
@@ -183,6 +184,7 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
       evalRes,
       ctx,
       isZeroMode: true,
+      ...cost,
       plan,
       zeroShield: 6,
       reason: combat.zeroUsedThisTurn ? '영원소 명상은 턴당 1회만 가능합니다' : null,
@@ -200,7 +202,7 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
   }
 
   if (mode === 'guard') {
-    let shieldGain = ctx.value===0?0:Math.max(2, Math.ceil(ctx.value * 0.65));
+    let shieldGain = ctx.value===0?0:Math.max(2, Math.ceil(scaledPower(ctx.value) * 0.65));
     const badges = [`방어 변환: ${ctx.value} → +${shieldGain}`];
     if (runState.relics.includes('pythagoras_tablet') && ctx.isSquare) {
       shieldGain += 6;
@@ -217,6 +219,7 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
       evalRes,
       ctx,
       shieldGain,
+      ...cost,
       plan,
       badges
     };
@@ -236,6 +239,7 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
     evalRes,
     ctx,
     ...dmgInfo,
+    ...cost,
     plan
   };
 }
@@ -250,13 +254,11 @@ export function calculateAttackDamage(ctx, enemy, runState, turnNumber) {
     };
   }
 
-  let dmg = ctx.value * ctx.termMultiplier;
+  let dmg = scaledPower(ctx.value);
   let piercesShield = false;
   const badges = [];
 
-  if (ctx.termCount >= 2) {
-    badges.push(`${ctx.termCount}항 ×${ctx.termMultiplier}`);
-  }
+  if(ctx.value>20)badges.push('기본 위력 점감: '+Math.round(dmg*10)/10);
 
   if (ctx.isPrime && runState.relics.includes('prime_blade')) {
     dmg *= 1.25;
@@ -365,7 +367,8 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
   }
 
   // Consume AP & op charges
-  combat.ap -= 1;
+  combat.ap -= preview.apCost;
+  combat.mulDiscount-=preview.usedDiscount;
   for (const t of tokens) {
     if ((t.type === 'op' || t.type === 'func' || t.type === 'postfix') && Number.isFinite(combat.opCharges[t.op])) {
       combat.opCharges[t.op] -= 1;
@@ -389,6 +392,7 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
   const events = [];
   if(mode==='attack'&&!preview.isZeroMode)combat.nextAttack=0;
   applyEffectPlan(combat,preview.plan,rng,drawCards);
+  combat.turnFormulaCount++;combat.turnMaxResult=Math.max(combat.turnMaxResult,ctx.value);
   combat.lastResult=ctx.value;combat.turnOps=[...new Set([...combat.turnOps,...ctx.opsUsed])];
   events.push(...preview.plan.badges);
 
@@ -563,12 +567,17 @@ export function endPlayerTurn(combat, runState, rng) {
     }
   }
 
+  // End-turn passives are evaluated after surviving enemy actions.
+  applyEndTurnEffects(combat,runState,events);
   // Advance turn
   combat.turn += 1;
   combat.playerShield = 0;
   combat.ap = combat.maxAp + combat.nextAp;
   combat.nextAp=0;combat.nextAttack=0;combat.effectUsed=[];combat.effectWatches=[];combat.turnOps=[];combat.lastResult=null;
+  combat.mulDiscount=0;combat.turnFormulaCount=0;combat.turnMaxResult=0;
   combat.opCharges = resetOpCharges(runState);
+  if(combat.nextMul>0&&'*' in combat.opCharges)combat.opCharges['*']+=combat.nextMul;
+  combat.nextMul=0;
   combat.gaussUsedThisTurn = false;
   combat.zeroUsedThisTurn = false;
   combat.fibDrawCountThisTurn = 0;
