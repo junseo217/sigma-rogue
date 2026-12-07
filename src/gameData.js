@@ -115,7 +115,7 @@ export const RELICS = {
     id: 'golden_compass',
     name: '황금비 나침반',
     icon: '🌀',
-    desc: '피보나치 수 수식 연성 시 체력 3 회복.',
+    desc: '피보나치 수 수식 연성 시 체력 3 회복 (턴당 최대 2회).',
     rarity: 'uncommon'
   },
   fermat_margin: {

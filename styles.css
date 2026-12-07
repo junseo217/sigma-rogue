@@ -1378,3 +1378,9 @@ button:disabled {
   50% { transform: translateX(6px); }
   100% { transform: translateX(0); }
 }
+
+/* Stage 1: long card effect text and strategy/enchant UI */
+.num-card .card-note{overflow-wrap:anywhere;white-space:normal;font-size:.72rem;line-height:1.25;}
+.num-card{height:auto;min-height:150px;}
+.strategy-chip{width:auto;max-width:130px;font-size:.75rem;padding:4px 8px;color:var(--cyan);}
+.enchant-select{max-width:100%;padding:8px;border:1px solid #64748b;border-radius:6px;background:#111827;color:#f8fafc;}

@@ -26,6 +26,7 @@ import {
   endPlayerTurn
 } from './combat.js';
 import { sfx } from './audio.js';
+import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant } from './effects.js';
 
 const STORAGE_KEY = 'sigma_rogue_records_v1';
 
@@ -109,12 +110,13 @@ function startNewRun() {
   const deck = cls.deck.map((val, idx) => ({
     uid: `init-${idx}-${val}`,
     value: val,
-    tag: val === 0 ? '영원소' : isPrime(val) ? '소수' : '기본',
-    kind: val === 0 ? 'zero' : isPrime(val) ? 'prime' : 'standard',
-    note: val === 0 ? '= 0 명상용' : '',
+    tag: '기본', kind: 'standard', note: '',
     flex: false
   }));
 
+  const initialEffect=cls.id==='arithmage'?'add_guard':cls.id==='prime_seeker'?'prime_draw':'even_guard';
+  const initialCard=deck.find(c=>c.value===(cls.id==='geo_architect'?4:cls.id==='prime_seeker'?3:2));
+  if(initialCard){initialCard.effect=initialEffect;initialCard.tag=CARD_EFFECTS[initialEffect].name;initialCard.kind='special';}
   state.rng = rng;
   state.run = {
     seed,
@@ -127,6 +129,7 @@ function startNewRun() {
     deck,
     operators: { ...cls.operators },
     relics: [cls.startRelic],
+    strategies: [], equippedStrategies: [],
     map: generateFloorMap(1, rng),
     totalQedKills: 0,
     bestDamage: 0,
@@ -159,7 +162,7 @@ function updateHud() {
       if (!rel) return '';
       return `<div class="relic-chip" title="${rel.name}: ${rel.desc}">${rel.icon}</div>`;
     })
-    .join('');
+    .join('') + r.equippedStrategies.map(id=>`<div class="relic-chip strategy-chip" title="${STRATEGIES[id].name}: ${STRATEGIES[id].text}">◇ ${STRATEGIES[id].name}</div>`).join('');
 }
 
 function render() {
@@ -223,7 +226,7 @@ function renderTitle() {
             <label for="input-seed">SEED</label>
             <input id="input-seed" type="text" maxlength="10" placeholder="랜덤" value="${state.seedInput}" />
           </div>
-          <button id="btn-title-guide" class="btn-secondary">📐 수학 공명 가이드</button>
+          <button id="btn-title-guide" class="btn-secondary">📐 카드·유물 효과 가이드</button>
         </div>
       </div>
 
@@ -235,27 +238,27 @@ function renderTitle() {
         <div class="resonance-preview-list">
           <div class="resonance-item">
             <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
-            <div class="resonance-text">수식 결과값이 <strong>적의 현재 HP와 정확히 일치</strong>하면 방어를 무시하고 즉시 처치 + 골드 보너스!</div>
+            <div class="resonance-text">Q.E.D. 증명 인장 보유 시 정확한 HP 공격으로 즉시 처치.</div>
           </div>
           <div class="resonance-item">
             <span class="resonance-badge badge-prime">✨ 소수</span>
-            <div class="resonance-text">결과값이 소수(2, 3, 5, 7, 11...)면 <strong>방어도 관통 + 피해 ×1.25</strong>.</div>
+            <div class="resonance-text">소수의 칼날 유물 보유 시 방어 관통 및 피해 ×1.25.</div>
           </div>
           <div class="resonance-item">
             <span class="resonance-badge badge-square">🔷 제곱수</span>
-            <div class="resonance-text">완전제곱수(1, 4, 9, 16, 25...) 연성 시 <strong>추가 방어도</strong>를 획득합니다.</div>
+            <div class="resonance-text">제곱 관련 유물 또는 카드 효과로 방어도를 획득.</div>
           </div>
           <div class="resonance-item">
             <span class="resonance-badge badge-fib">🌀 피보나치</span>
-            <div class="resonance-text">피보나치 수(1, 2, 3, 5, 8, 13, 21...)를 만들면 <strong>카드 1장 추가 드로우</strong>.</div>
+            <div class="resonance-text">피보나치 두루마리 보유 시 턴당 첫 피보나치 결과에 드로우 +1.</div>
           </div>
           <div class="resonance-item">
             <span class="resonance-badge badge-div">⚡ 약수 타격</span>
-            <div class="resonance-text">적 HP의 약수(&gt;1)로 공격하면 적을 <strong>약화(공격력 -35%)</strong>시킵니다.</div>
+            <div class="resonance-text">약수의 사슬 보유 시 적의 진약수 공격으로 약화.</div>
           </div>
           <div class="resonance-item">
             <span class="resonance-badge badge-zero">⚖️ 영원소 (=0)</span>
-            <div class="resonance-text">수식 결과값이 0이면 <strong>방어도 +6, 카드 +1, AP +1</strong> 명상 발동!</div>
+            <div class="resonance-text">영원소의 돌 보유 시 턴당 첫 0 수식으로 명상 발동.</div>
           </div>
         </div>
 
@@ -494,7 +497,7 @@ function renderCombat() {
         resultBoxClass = 'invalid';
         subDisplay = prev.reason;
       } else if (state.mode === 'guard') {
-        subDisplay = `방어도 +${prev.shieldGain} 획득`;
+        subDisplay = `방어도 +${prev.shieldGain+(prev.plan?.shield||0)} 획득 (카드/패시브 포함)`;
       } else {
         if (prev.isQED) {
           resultBoxClass = 'valid-qed';
@@ -602,7 +605,8 @@ function renderCombat() {
 
         <div class="resonance-strip">
           <div class="resonance-tags">
-            ${badgesHtml || '<span class="result-sub">공명 효과 없음 · 여러 항을 묶어 배율을 높이세요!</span>'}
+            ${badgesHtml || '<span class="result-sub">조건에 맞는 카드와 유물 효과가 여기에 표시됩니다.</span>'}
+            ${(c.nextDraw||c.nextAp||c.nextAttack)?`<span class="resonance-badge">예약: 다음 턴 드로우 +${c.nextDraw} / AP +${c.nextAp} · 다음 공격 +${c.nextAttack}</span>`:''}
           </div>
           <div class="forge-controls">
             <button id="btn-undo" class="btn-secondary" ${state.tokens.length === 0 ? 'disabled' : ''}>⌫ 되돌리기</button>
@@ -647,7 +651,7 @@ function renderCombat() {
               const specialCls =
                 card.kind === 'curse'
                   ? 'curse-card'
-                  : card.kind === 'prime'
+                  : card.effect
                   ? 'special-prime'
                   : card.kind === 'zero'
                   ? 'special-zero'
@@ -665,8 +669,9 @@ function renderCombat() {
                            <button class="tweak-mini-btn" data-tweak="${card.uid}:-1">-1</button>
                            <button class="tweak-mini-btn" data-tweak="${card.uid}:1">+1</button>
                          </div>`
-                      : `<div class="card-note">${card.note || (isPrime(effVal) ? '소수 카드' : '숫자 카드')}</div>`
+                      : ''
                   }
+                  <div class="card-note" title="${cardDescription(card)}">${cardDescription(card)}</div>
                 </div>
               `;
             })
@@ -866,6 +871,8 @@ function onCombatVictory() {
   }
 
   const cardChoices = generateCardRewards(state.rng, 3);
+  const pool=(isBoss||isElite)?Object.keys(STRATEGIES).filter(id=>!r.strategies.includes(id)):[];
+  const offered=[];while(pool.length&&offered.length<3)offered.push(pool.splice(Math.floor(state.rng()*pool.length),1)[0]);
 
   // Boss also offers an operator rune upgrade
   let opReward = null;
@@ -881,7 +888,7 @@ function onCombatVictory() {
     goldReward,
     relic,
     opReward,
-    cardChoices,
+    cardChoices, strategyChoices:offered, strategyPicked:false,
     cardPicked: false,
     isBoss
   };
@@ -931,13 +938,15 @@ function renderReward() {
               <span>숫자 [ ${card.value} ]</span>
               <span class="badge-mini">${card.tag}</span>
             </div>
-            <div class="choice-desc">${card.note}</div>
+            <div class="choice-desc">${cardDescription(card)}</div>
           </button>
         `
           )
           .join('')}
       </div>
 
+      ${rw.strategyChoices.length?`<h3>전략 패시브 · 1개 선택 (선택 생략 가능)</h3><div class="choices-grid">${rw.strategyChoices.map(id=>`<button class="choice-card" data-strategy="${id}" ${rw.strategyPicked?'disabled':''}><div class="choice-title">${STRATEGIES[id].name}</div><div class="choice-desc">${STRATEGIES[id].text}</div></button>`).join('')}</div>`:''}
+      ${rw.strategyPicked?'<div class="result-sub">전략 패시브 획득 완료 · 지도에서 덱 메뉴로 장착 변경</div>':''}
       ${
         !rw.cardPicked
           ? `<button id="btn-skip-card" class="btn-secondary" style="align-self:flex-start">카드 선택 건너뛰기 (+10 골드)</button>`
@@ -962,6 +971,7 @@ function renderReward() {
     });
   });
 
+  els.root.querySelectorAll('[data-strategy]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.strategy;if(rw.strategyPicked||!rw.strategyChoices.includes(id))return;state.run.strategies.push(id);if(state.run.equippedStrategies.length<3)state.run.equippedStrategies.push(id);rw.strategyPicked=true;updateHud();renderReward();}));
   const skipBtn = document.getElementById('btn-skip-card');
   if (skipBtn) {
     skipBtn.addEventListener('click', () => {
@@ -1054,7 +1064,7 @@ function renderShop() {
               <span>숫자 [ ${slot.item.value} ] (${slot.item.tag})</span>
               <span class="price-tag">${slot.sold ? '판매됨' : `${slot.price} ◈`}</span>
             </div>
-            <div class="choice-desc">${slot.item.note}</div>
+            <div class="choice-desc">${cardDescription(slot.item)}</div>
           </button>
         `
           )
@@ -1159,6 +1169,13 @@ function renderShop() {
 // ==================== REST ALTAR SCREEN ====================
 function renderRest() {
   const r = state.run;
+  if(typeof state.restUpgradeMode==='string'){
+    const action=state.restUpgradeMode;
+    const label={enchant:'인챈트',enhance:'효과 강화',cleanse:'저주 제거'}[action];
+    els.root.innerHTML=`<section class="panel-center"><h2>${label} · 보유 골드 ${r.gold}</h2>${action==='enchant'?`<label>부여할 효과 <select id="enchant-effect" class="enchant-select">${Object.entries(CARD_EFFECTS).map(([id,e])=>`<option value="${id}">${e.name} — ${e.text} +${e.amount}</option>`).join('')}</select></label>`:''}<div class="deck-grid">${r.deck.map((c,i)=>{const cost=enchantCost(c,action);return `<button class="choice-card" data-enchant="${i}" ${cost===null||r.gold<cost?'disabled':''}><div class="deck-mini-val">${c.value}</div><div class="choice-desc">${c.tag} · ${cardDescription(c)} · ${cost===null?'불가':cost+' 골드'}</div></button>`}).join('')}</div><button id="back-rest" class="btn-secondary">뒤로</button></section>`;
+    document.getElementById('back-rest').onclick=()=>{state.restUpgradeMode=false;renderRest();};
+    els.root.querySelectorAll('[data-enchant]').forEach(btn=>btn.onclick=()=>{const card=r.deck[Number(btn.dataset.enchant)],cost=enchantCost(card,action);if(cost===null||r.gold<cost||!applyEnchant(card,action,document.getElementById('enchant-effect')?.value))return;r.gold-=cost;state.restUpgradeMode=false;state.screen='map';showToast(label+' 완료 · '+cost+' 골드','good');render();});return;
+  }
   if (state.restUpgradeMode) {
     els.root.innerHTML = `
       <section class="panel-center">
@@ -1192,9 +1209,9 @@ function renderRest() {
         const card = r.deck[Number(btn.dataset.upgIdx)];
         if (card) {
           card.value += 1;
+          state.restUpgradeMode=false;
           card.flex = true;
-          card.tag = '유연 ±1';
-          card.kind = 'flex';
+          if(!card.effect&&!card.curse){card.tag = '유연 ±1';card.kind = 'flex';}
           sfx.qed();
           showToast(`숫자 카드가 [${card.value} · 유연 ±1]로 연마되었습니다!`, 'good');
           state.screen = 'map';
@@ -1226,6 +1243,9 @@ function renderRest() {
           <div class="choice-desc">덱의 숫자 카드 1장을 선택해 값 +1 및 유연(±1) 특성을 부여합니다.</div>
         </button>
 
+        <button class="choice-card" id="btn-rest-enchant"><div class="choice-title">인챈트</div><div class="choice-desc">효과 없는 카드에 효과 부여 (20 + 숫자 절댓값 × 5 골드)</div></button>
+        <button class="choice-card" id="btn-rest-enhance"><div class="choice-title">효과 강화</div><div class="choice-desc">기존 효과 1회 강화 (25 + 숫자 절댓값 × 4 골드)</div></button>
+        <button class="choice-card" id="btn-rest-cleanse"><div class="choice-title">저주 제거</div><div class="choice-desc">좋은 효과는 유지 (25 + 숫자 절댓값 × 3 골드)</div></button>
         <button class="choice-card" id="btn-rest-op">
           <div class="choice-title"><span>× 곱셈 룬 연성</span><span class="price-tag">× 충전 +1</span></div>
           <div class="choice-desc">매 턴 사용할 수 있는 곱셈(×) 룬의 횟수를 영구히 +1 늘립니다.</div>
@@ -1247,6 +1267,7 @@ function renderRest() {
     renderRest();
   });
 
+  for(const action of ['enchant','enhance','cleanse'])document.getElementById('btn-rest-'+action).onclick=()=>{state.restUpgradeMode=action;renderRest();};
   document.getElementById('btn-rest-op').addEventListener('click', () => {
     r.operators['*'] = (r.operators['*'] || 0) + 1;
     sfx.clickOp();
@@ -1589,6 +1610,9 @@ function openDeckModal() {
       <h3>🃏 현재 숫자 덱 (${sorted.length}장)</h3>
       <button class="hud-btn" data-close-modal>닫기</button>
     </div>
+    <h3>전략 패시브 (장착 ${state.run.equippedStrategies.length}/3)</h3>
+    <div class="choices-grid">${state.run.strategies.map(id=>`<button class="choice-card" data-equip="${id}" ${state.screen!=='map'?'disabled':''}><div class="choice-title">${state.run.equippedStrategies.includes(id)?'✓ ':''}${STRATEGIES[id].name}</div><div class="choice-desc">${STRATEGIES[id].text}</div></button>`).join('')||'정예/보스 보상에서 획득'}</div>
+    <p class="result-sub">장착 변경은 지도 화면에서만 가능합니다.</p>
     <div class="deck-grid">
       ${sorted
         .map(
@@ -1596,13 +1620,14 @@ function openDeckModal() {
         <div class="deck-mini-card">
           <div class="deck-mini-val">${c.value}</div>
           <div style="font-size:0.75rem;color:var(--cyan)">${c.tag}</div>
-          <div style="font-size:0.7rem;color:var(--text-muted)">${c.note || ''}</div>
+          <div style="font-size:0.7rem;color:var(--text-muted)">${cardDescription(c)}</div>
         </div>
       `
         )
         .join('')}
     </div>
   `);
+  els.modalCard.querySelectorAll('[data-equip]').forEach(btn=>btn.onclick=()=>{if(state.screen!=='map')return;const id=btn.dataset.equip;const equipped=state.run.equippedStrategies;if(equipped.includes(id))state.run.equippedStrategies=equipped.filter(x=>x!==id);else if(equipped.length<3)equipped.push(id);else{showToast('최대 3개까지 장착 가능','info');return;}updateHud();openDeckModal();});
 }
 
 function openGuideModal() {
@@ -1614,27 +1639,27 @@ function openGuideModal() {
     <div class="resonance-preview-list">
       <div class="resonance-item">
         <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
-        <div class="resonance-text">공격 수식 결과가 적 현재 HP와 정확히 같으면 방어 무시 즉사 + 골드 보너스!</div>
+        <div class="resonance-text">Q.E.D. 증명 인장 보유 시만 발동. 저주로 위력이 감소하면 발동하지 않음.</div>
       </div>
       <div class="resonance-item">
         <span class="resonance-badge badge-prime">✨ 소수 (Prime)</span>
-        <div class="resonance-text">2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37... → 방어 관통 & 피해 ×1.25</div>
+        <div class="resonance-text">소수의 칼날 보유 시 방어 관통 및 피해 ×1.25.</div>
       </div>
       <div class="resonance-item">
         <span class="resonance-badge badge-square">🔷 완전제곱수</span>
-        <div class="resonance-text">1, 4, 9, 16, 25, 36, 49, 64... → 방어도 추가 획득</div>
+        <div class="resonance-text">관련 유물 또는 카드 보유 시 방어도 추가 획득.</div>
       </div>
       <div class="resonance-item">
         <span class="resonance-badge badge-fib">🌀 피보나치</span>
-        <div class="resonance-text">1, 2, 3, 5, 8, 13, 21, 34, 55, 89... → 카드 1장 드로우 (턴당 최대 2회)</div>
+        <div class="resonance-text">피보나치 두루마리 보유 시 턴당 첫 피보나치 수식에 드로우 +1.</div>
       </div>
       <div class="resonance-item">
         <span class="resonance-badge badge-div">⚡ 약수 타격</span>
-        <div class="resonance-text">적 HP의 약수(&gt;1)로 공격하면 적에게 약화(공격력 -35%) 부여</div>
+        <div class="resonance-text">약수의 사슬 보유 시 적의 진약수 공격으로 약화.</div>
       </div>
       <div class="resonance-item">
         <span class="resonance-badge badge-zero">⚖️ 영원소 (=0)</span>
-        <div class="resonance-text">수식 결과 = 0 달성 시 방어도 +6, AP +1, 카드 +1 드로우 (턴당 1회)</div>
+        <div class="resonance-text">영원소의 돌 보유 시 턴당 첫 0 결과에 방어도 +6, AP 반환, 드로우 +1.</div>
       </div>
       <div class="resonance-item">
         <span class="resonance-badge badge-prime">⌨️ 단축키</span>
