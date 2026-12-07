@@ -210,15 +210,18 @@ function renderTitle() {
   const rec = loadRecords();
   els.root.innerHTML = `
     <section class="title-screen">
+      <header class="village-banner">
+        <div class="village-banner-copy">
+          <p class="village-genre">수학 덱 빌딩 로그라이크</p>
+          <h1 class="title-heading"><span class="sigma">Σ-ROGUE</span><br/>증명의 던전</h1>
+          <p class="title-sub">
+            숫자 카드와 연산자 룬으로 수식을 만들고,
+            <strong>Q.E.D.</strong>와 수학 공명으로 던전의 세 층을 돌파하세요.
+          </p>
+        </div>
+      </header>
       <div class="title-hero">
-        <div class="title-eyebrow">MATHEMATICAL DECKBUILDING ROGUELIKE</div>
-        <h1 class="title-heading"><span class="sigma">Σ-ROGUE</span><br/>증명의 던전</h1>
-        <p class="title-sub">
-          손패의 숫자 카드와 연산자 룬을 조합해 <strong>정확한 수식</strong>을 연성하세요.
-          적의 체력과 정확히 일치하는 <strong>Q.E.D.</strong>를 증명하면 즉시 소멸시키며,
-          소수 · 완전제곱수 · 피보나치 · 약수 공명으로 던전의 3개 층을 돌파할 수 있습니다.
-        </p>
-
+        <h2 class="title-panel-heading">탐험 준비</h2>
         <div class="class-grid">
           ${PLAYER_CLASSES.map((c) => `
             <button class="class-card ${state.selectedClassId === c.id ? 'selected' : ''}" data-class-id="${c.id}">
