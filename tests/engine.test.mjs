@@ -217,9 +217,9 @@ test('guard mode, relic synergies, and enemy trait multipliers work correctly', 
   assert.equal(combat.ap, apBefore+1); // zero base cost +1 gained
 });
 
-test('all 3 floors generate valid maps with boss nodes', () => {
+test('all 5 floors generate valid maps with boss nodes', () => {
   const rng = createRng('FLOORS3');
-  for (let floor = 1; floor <= 3; floor++) {
+  for (let floor = 1; floor <= 5; floor++) {
     const map = generateFloorMap(floor, rng);
     assert.equal(map.floor, floor);
     assert.equal(map.columns[6][0].type, 'boss');
@@ -404,7 +404,7 @@ test('factorial is consumed across turns and battles only after successful cast'
 
 import {removeRewardCard} from '../src/inventory.js';
 test('weighted bosses and normal enemy scaling without HP inflation',()=>{
- const rng=createRng('BOSS WEIGHT');for(let f=1;f<=3;f++){let power=0;for(let k=0;k<1000;k++){if(['iron_axiom','vector_titan','infinity_beast'].includes(pickEncounterIds(f,'boss',rng)[0]))power++;}assert.ok(power>180&&power<320);}
+ const rng=createRng('BOSS WEIGHT');for(let f=1;f<=5;f++){let power=0;for(let k=0;k<1000;k++){if(['iron_axiom','vector_titan','infinity_beast'].includes(pickEncounterIds(f,'boss',rng)[0]))power++;}assert.ok(power>180&&power<320);}
  const a=balanceRun(),b=balanceRun();a.floor=1;b.floor=3;
  const ea=createCombatState(a,['prime_slime'],createRng('FLOOR')).enemies[0],eb=createCombatState(b,['prime_slime'],createRng('FLOOR')).enemies[0];
  assert.equal(ea.hp,eb.hp);assert.equal(eb.baseAtk,ea.baseAtk+2);assert.equal(eb.shield,ea.shield+4);
@@ -434,4 +434,25 @@ test('enchant offers contain three distinct valid effects and are seed reproduci
  const a=createRng('ENCHANT'),b=createRng('ENCHANT'),seen=new Set();
  for(let k=0;k<50;k++){const offers=generateEnchantOffers(a);assert.equal(offers.length,3);assert.equal(new Set(offers).size,3);assert.equal(offers.join(','),generateEnchantOffers(b).join(','));for(const id of offers){assert.ok(CARD_EFFECTS[id]);seen.add(id);}}
  assert.ok(seen.size>3);
+});
+
+import {ENEMY_TEMPLATES,FLOOR_META,FLOOR_ENCOUNTER_POOLS,TOTAL_FLOORS} from '../src/gameData.js';
+import {describeEnemy,describePlayer,enemyActionNumbers} from '../src/enemyMechanics.js';
+test('five floor pools reuse monsters and increase difficulty',()=>{
+ assert.equal(TOTAL_FLOORS,5);assert.equal(FLOOR_META.length,5);
+ for(let f=1;f<=5;f++)for(const type of ['normal','elite','boss']){assert.ok(FLOOR_ENCOUNTER_POOLS[f][type].length>0);for(const enc of FLOOR_ENCOUNTER_POOLS[f][type])for(const id of enc)assert.ok(ENEMY_TEMPLATES[id.replace(/\+$/,'')]);}
+ const a=balanceRun(),b=balanceRun();a.floor=3;b.floor=5;
+ const x=createCombatState(a,['exponent_demon','omega_compound_lich'],createRng('FIVE')),y=createCombatState(b,['exponent_demon','omega_compound_lich'],createRng('FIVE'));
+ assert.ok(y.enemies[0].hp>x.enemies[0].hp&&y.enemies[0].baseAtk>x.enemies[0].baseAtk);assert.ok(y.enemies[1].hp>x.enemies[1].hp);assert.ok(!x.enemies[1].name.includes('FINAL'));assert.ok(y.enemies[1].name.includes('FINAL'));
+});
+test('codex describes every enemy and current resistance',()=>{
+ for(const id of Object.keys(ENEMY_TEMPLATES)){const c=createCombatState(balanceRun(),[id],createRng('INFO'+id));const info=describeEnemy(c.enemies[0],c);assert.ok(info.passives.length>0&&info.actions.length>0);assert.ok(info.baseFactor>=0&&info.baseFactor<=1);}
+ const c=createCombatState(balanceRun(),['sieve_sovereign'],createRng('CODEX')),e=c.enemies[0];assert.equal(describeEnemy(e,c).res[0].multiplier,1-.35*2);assert.equal(describeEnemy(e,c).res[1].multiplier,.65);
+ e.weakTurns=2;e.actionWeak=true;e.intent={type:'attack',dmg:20};assert.equal(enemyActionNumbers(e,c.turn).total,7);c.poison=3;assert.ok(describePlayer(c).some(s=>s.name==='독'&&s.value===3));
+});
+test('shield history records actual gain and absorption without preview side effects',()=>{
+ const rng=createRng('HISTORY'),run=balanceRun(),c=createCombatState(run,['modulo_wraith'],rng),e=c.enemies[0];e.hp=100;e.openingGuard=0;e.evadeReady=false;e.lastHit=3;c.hand=[{uid:'a',value:3}];
+ const q=previewFormula(c,run,[num(3,'a')],'attack',0);assert.equal(q.hpLoss,0);assert.equal(e.shieldHistory.length,0);
+ castFormula(c,run,[num(3,'a')],'attack',0,rng);assert.equal(e.shield,2);assert.equal(e.shieldHistory[0].delta,-3);assert.equal(e.shieldHistory[1].delta,5);assert.ok(e.shieldHistory[1].reason.includes('나머지'));assert.ok(c.lastCastEvents.some(x=>x.includes('방어도 +5')));
+ e.intent={type:'shield',shield:4,dmg:0};endPlayerTurn(c,run,rng);assert.equal(e.shield,6);assert.equal(e.shieldHistory[0].delta,4);assert.ok(c.lastTurnEvents.some(x=>x.includes('자신 방어 행동')));
 });
