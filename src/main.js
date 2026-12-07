@@ -3,7 +3,7 @@ import {
   OPERATOR_INFO,
   RELICS,
   FLOOR_META,
-  MYSTERY_EVENTS
+  MYSTERY_EVENTS, SPECIAL_CARDS_POOL, CURSED_CARDS_POOL
 } from './gameData.js';
 import {
   createRng,
@@ -29,6 +29,7 @@ import { sfx } from './audio.js';
 import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant } from './effects.js';
 import { formulaCost, highCardCost, OP_AP_COST } from './balance.js';
 import { enemyStatus, blockedOperator } from './enemyMechanics.js';
+import { LIMITS, canAdd, addOrReplace } from './inventory.js';
 
 const STORAGE_KEY = 'sigma_rogue_records_v1';
 
@@ -46,7 +47,7 @@ const state = {
   shopRemoveMode: false,
   restUpgradeMode: false,
   eventData: null,
-  modalOpen: false
+  modalOpen: false, startingCard:0, startingPassive:'', enemyAnimating:false, restEnchantUsed:false
 };
 
 const els = {
@@ -104,6 +105,7 @@ function showToast(text, kind = 'info') {
 }
 
 // Start a new run
+const START_CARDS=[...SPECIAL_CARDS_POOL.filter(c=>c.effect||c.aoe||c.flex),...CURSED_CARDS_POOL,...SPECIAL_CARDS_POOL.filter(c=>!c.effect&&!c.aoe&&!c.flex).filter((c,i,a)=>a.findIndex(x=>x.value===c.value)===i)];
 function startNewRun() {
   const cls = PLAYER_CLASSES.find((c) => c.id === state.selectedClassId) || PLAYER_CLASSES[0];
   const seed = (state.seedInput || '').trim().toUpperCase() || randomSeedCode();
@@ -119,6 +121,10 @@ function startNewRun() {
   const initialEffect=cls.id==='arithmage'?'add_guard':cls.id==='prime_seeker'?'prime_draw':'even_guard';
   const initialCard=deck.find(c=>c.value===(cls.id==='geo_architect'?4:cls.id==='prime_seeker'?3:2));
   if(initialCard){initialCard.effect=initialEffect;initialCard.tag=CARD_EFFECTS[initialEffect].name;initialCard.kind='special';}
+  deck.push({...START_CARDS[state.startingCard],uid:'starter-choice',starterChosen:true});
+  const passive=state.startingPassive||'relic:additive_shield';
+  const chosenRelic=passive.startsWith('relic:')?passive.slice(6):null;
+  const chosenStrategy=passive.startsWith('strategy:')?passive.slice(9):null;
   state.rng = rng;
   state.run = {
     seed,
@@ -130,8 +136,8 @@ function startNewRun() {
     floor: 1,
     deck,
     operators: { ...cls.operators },
-    relics: [cls.startRelic],
-    strategies: [], equippedStrategies: [],
+    relics: [...new Set([cls.startRelic,...(chosenRelic?[chosenRelic]:[])])],
+    strategies: chosenStrategy?[chosenStrategy]:[], equippedStrategies: chosenStrategy?[chosenStrategy]:[],
     map: generateFloorMap(1, rng),
     totalQedKills: 0,
     bestDamage: 0,
@@ -139,6 +145,7 @@ function startNewRun() {
   };
   state.tokens = [];
   state.mode = 'attack';
+  state.enemyAnimating=false;
   state.screen = 'map';
   render();
   showToast(`시드 [${seed}]로 증명의 던전에 입장했습니다!`, 'good');
@@ -156,7 +163,7 @@ function updateHud() {
   const fm = FLOOR_META[r.floor - 1] || FLOOR_META[0];
   els.hudFloor.textContent = fm.name;
   els.hudSeed.textContent = r.seed;
-  els.hudDeckCount.textContent = String(r.deck.length);
+  els.hudDeckCount.textContent = r.deck.length+'/'+LIMITS.deck;
 
   els.hudRelics.innerHTML = r.relics
     .map((id) => {
@@ -222,6 +229,7 @@ function renderTitle() {
           `).join('')}
         </div>
 
+        <div class="starter-picks"><h3>시작 보너스 선택</h3><label>추가 카드 1장<select id="starter-card" class="enchant-select">${START_CARDS.map((c,i)=>`<option value="${i}" ${i===state.startingCard?'selected':''}>${c.value} · ${c.tag} — ${cardDescription(c)}</option>`).join('')}</select></label><label>추가 패시브 1개 (유물 또는 전략)<select id="starter-passive" class="enchant-select">${Object.values(RELICS).filter(r=>r.id!==PLAYER_CLASSES.find(c=>c.id===state.selectedClassId).startRelic).map(r=>`<option value="relic:${r.id}" ${(state.startingPassive||'relic:additive_shield')==='relic:'+r.id?'selected':''}>${r.name} — ${r.desc}</option>`).join('')}${Object.entries(STRATEGIES).map(([id,p])=>`<option value="strategy:${id}" ${state.startingPassive==='strategy:'+id?'selected':''}>전략 · ${p.name} — ${p.text}</option>`).join('')}</select></label><p class="result-sub">선택 카드는 첫 전투 시작 손패에 포함됩니다. 클래스 기본 유물도 유지.</p></div>
         <div class="title-actions">
           <button id="btn-start-run" class="btn-primary">던전 탐험 시작</button>
           <div class="seed-input-wrap">
@@ -295,7 +303,10 @@ function renderTitle() {
     state.seedInput = e.target.value;
   });
 
+  document.getElementById('starter-card').onchange=e=>state.startingCard=Number(e.target.value);
+  document.getElementById('starter-passive').onchange=e=>state.startingPassive=e.target.value;
   document.getElementById('btn-start-run').addEventListener('click', () => {
+    state.startingCard=Number(document.getElementById('starter-card').value);state.startingPassive=document.getElementById('starter-passive').value;
     sfx.qed();
     startNewRun();
   });
@@ -450,7 +461,7 @@ function enterMapNode(nodeId) {
     state.screen = 'shop';
     render();
   } else if (node.type === 'rest') {
-    state.restUpgradeMode = false;
+    state.restUpgradeMode = false;state.restEnchantUsed=false;
     state.screen = 'rest';
     render();
   } else if (node.type === 'event') {
@@ -474,6 +485,17 @@ function renderEnemySvg(art, color) {
     triangle: `<polygon points="32,9 55,51 9,51" fill="${color}2b" stroke="${color}" stroke-width="2.5"/><polygon points="32,24 42,43 22,43" fill="none" stroke="${color}" stroke-width="1.8"/>`
   };
   return `<svg width="64" height="64" viewBox="0 0 64 64">${shapes[art] || shapes.polygon}</svg>`;
+}
+
+function formulaDetails(p,c,r){
+ const a=[],plan=p.plan||{},shared=p.shared||{};
+ if(p.hits)for(const h of p.hits){const en=c.enemies[h.index];const mods=h.resistanceFactor!==1?' ×'+Math.round(h.resistanceFactor*100)+'%':'';a.push(en.name+': 보정 전 '+Math.round(h.beforeResistance??h.damage)+mods+(h.cursePenalty?' −'+h.cursePenalty+' 저주':'')+' → 위력 '+h.damage+(h.blocked?' · 방어 흡수 '+h.blocked:'')+' → HP −'+h.hpLoss+(h.clearShield?' · 방어 파괴':'')+(h.reflect?' · 반사 '+h.reflect:''));}
+ const shield=(p.shieldGain||0)+(p.zeroShield||0)+(plan.shield||0)+(shared.shield||0)+(p.squareShield||0);
+ const draw=(plan.draw||0)+(shared.draw||0)+(p.isZeroMode?1:0),ap=(plan.ap||0)+(shared.ap||0)+(p.isZeroMode?1:0)+(p.isQED?1:0);
+ if(shield)a.push('🛡 방어도 +'+shield);if(draw)a.push('즉시 드로우 최대 +'+draw+' (손패/덱 제한)');if(ap)a.push('⚡ AP 반환 +'+ap+' · 발동 후 AP '+(c.ap-p.apCost+ap));
+ if(shared.heal)a.push('HP 회복 +'+shared.heal);if(plan.nextDraw||plan.nextAp||plan.nextMul)a.push('다음 턴: 드로우 +'+plan.nextDraw+' / AP +'+plan.nextAp+' / 곱셈 충전 +'+plan.nextMul);
+ if(plan.nextAttack||plan.discount)a.push('이번 턴 다음 공격 +'+plan.nextAttack+' / 곱셈 할인 +'+plan.discount);
+ if(c.addMark&&p.addCount>=3)a.push('⚠ 덧셈 저주: 턴 종료 시 '+c.addMark+' 피해 예정');return a;
 }
 
 function renderCombat() {
@@ -516,6 +538,7 @@ function renderCombat() {
   }
 
   if(state.tokens.length){const cost=prev.apCost??formulaCost(state.tokens,c.mulDiscount).apCost;castBtnLabel+=' · AP '+cost;}
+  const details=prev.canCast?formulaDetails(prev,c,r):[];
   const badgesHtml = (prev.badges || [])
     .map((b) => `<span class="resonance-badge ${prev.isQED ? 'badge-qed' : 'badge-prime'}">${b}</span>`)
     .join('');
@@ -562,6 +585,7 @@ function renderCombat() {
           .join('')}
       </div>
 
+      ${c.lastTurnEvents?.length?`<details class="battle-log"><summary>직전 적 턴: ${c.lastTurnEvents.join(' · ')}</summary>${c.lastTurnEvents.map(ev=>`<div>${ev}</div>`).join('')}</details>`:''}
       <!-- Formula Forge -->
       <div class="forge-panel">
         <div class="forge-top">
@@ -604,7 +628,8 @@ function renderCombat() {
           <div class="result-preview-box ${resultBoxClass}">
             <div class="result-main">${resultDisplay}</div>
             <div class="result-sub">${subDisplay}</div>
-            ${state.tokens.length?`<div class="result-sub">필요 AP ${(prev.apCost??formulaCost(state.tokens,c.mulDiscount).apCost)} / 보유 ${c.ap}</div>`:''}
+            ${state.tokens.length?`<div class="result-sub">필요 AP ${(prev.apCost??formulaCost(state.tokens,c.mulDiscount).apCost)} / 보유 ${c.ap}${prev.lengthCost?' · 길이 +'+prev.lengthCost:''}</div>`:''}
+            ${details.length?`<div class="formula-details">${details.map(s=>`<div>${s}</div>`).join('')}</div>`:''}
           </div>
         </div>
 
@@ -623,6 +648,8 @@ function renderCombat() {
 
       <!-- Operators & Hand -->
       <div class="deck-workbench">
+        <div class="battle-player-bar"><strong>♥ ${r.hp} / ${r.maxHp}</strong><div class="player-hp-track"><div style="width:${Math.max(0,100*r.hp/r.maxHp)}%"></div></div><span>🛡 ${c.playerShield}</span><span>⚡ ${c.ap} AP</span>${c.poison?`<span class="status-chip">독 ${c.poison} · 턴 종료 HP 피해</span>`:''}${c.addMark?`<span class="status-chip">덧셈 저주 ${c.turnAddCount}/3 · ${c.addMark} 피해</span>`:''}</div>
+        <div class="compact-enemy-hp">${c.enemies.map((e,i)=>e.hp>0?`<button class="compact-target ${i===c.targetIndex?'targeted':''}" data-enemy-idx="${i}"><span>${e.name} · ♥ ${e.hp}/${e.maxHp} ${e.shield?'🛡 '+e.shield:''}</span><span class="compact-hp-track"><span style="width:${100*e.hp/e.maxHp}%"></span></span></button>`:'').join('')}</div>
         <div class="operator-bar">
           <div class="operator-buttons">
             <button class="op-btn" data-paren="(">(</button>
@@ -758,6 +785,7 @@ function renderCombat() {
 }
 
 function addCardToFormula(uid) {
+  if(state.enemyAnimating)return;
   const c = state.combat;
   if (!c) return;
   const card = c.hand.find((x) => x.uid === uid);
@@ -779,6 +807,7 @@ function addCardToFormula(uid) {
 }
 
 function addOperatorToFormula(op) {
+  if(state.enemyAnimating)return;
   if (op === 'sqrt') {
     const last = state.tokens[state.tokens.length - 1];
     if (last && (last.type === 'num' || (last.type === 'paren' && last.value === ')') || last.type === 'postfix')) {
@@ -797,6 +826,7 @@ function addOperatorToFormula(op) {
 }
 
 function addParenToFormula(p) {
+  if(state.enemyAnimating)return;
   state.tokens.push({ type: 'paren', value: p });
   sfx.clickOp();
   renderCombat();
@@ -804,7 +834,7 @@ function addParenToFormula(p) {
 
 function handleCast() {
   const c = state.combat;
-  if (!c || c.finished) return;
+  if (!c || c.finished || state.enemyAnimating) return;
   const res = castFormula(c, state.run, state.tokens, state.mode, c.targetIndex, state.rng);
   if (!res.ok) {
     showToast(res.message, 'warn');
@@ -834,23 +864,19 @@ function handleCast() {
   }
 }
 
-function handleEndTurn() {
-  const c = state.combat;
-  if (!c || c.finished) return;
-  state.tokens = [];
-  const res = endPlayerTurn(c, state.run, state.rng);
-  for (const ev of res.events) {
-    if (ev.includes('복리') || ev.includes('저주')) {
-      showToast(ev, 'warn');
-    }
-  }
-  if (res.playerDead) {
-    saveRunRecords(false);
-    state.screen = 'gameover';
-    render();
-  } else {
-    render();
-  }
+async function handleEndTurn(){
+ const c=state.combat;if(!c||c.finished||state.enemyAnimating)return;
+ state.enemyAnimating=true;state.tokens=[];
+ const screen=els.root.querySelector('.combat-screen');screen?.classList.add('enemy-acting');
+ const overlay=document.createElement('div');overlay.className='enemy-turn-overlay';overlay.innerHTML='<div class="enemy-turn-slash">⚔</div><strong>적의 턴</strong>';els.root.appendChild(overlay);
+ await new Promise(resolve=>setTimeout(resolve,650));
+ if(state.screen!=='combat'||state.combat!==c){overlay.remove();state.enemyAnimating=false;return;}
+ const before=state.run.hp,res=endPlayerTurn(c,state.run,state.rng);
+ overlay.innerHTML='<strong>적 행동 완료</strong><div>HP '+before+' → '+state.run.hp+'</div><div class="enemy-turn-events">'+res.events.map(ev=>'<div>'+ev+'</div>').join('')+'</div>';
+ await new Promise(resolve=>setTimeout(resolve,1100));
+ overlay.remove();state.enemyAnimating=false;
+ if(state.screen!=='combat'||state.combat!==c)return;
+ if(res.playerDead){saveRunRecords(false);state.screen='gameover';}render();
 }
 
 function onCombatVictory() {
@@ -871,12 +897,8 @@ function onCombatVictory() {
     return;
   }
 
-  const relic = isElite || isBoss ? pickUnownedRelic(r.relics, state.rng) : null;
-  if (relic) {
-    r.relics.push(relic.id);
-  }
-
-  const cardChoices = generateCardRewards(state.rng, 3);
+  const relic = (isElite||isBoss||r.combatsWon===1||state.rng()<.25)?pickUnownedRelic(r.relics,state.rng):null;
+  const cardChoices = generateCardRewards(state.rng, 3,r.combatsWon===1);
   const pool=(isBoss||isElite)?Object.keys(STRATEGIES).filter(id=>!r.strategies.includes(id)):[];
   const offered=[];while(pool.length&&offered.length<3)offered.push(pool.splice(Math.floor(state.rng()*pool.length),1)[0]);
 
@@ -892,7 +914,7 @@ function onCombatVictory() {
 
   state.rewardData = {
     goldReward,
-    relic,
+    relic, relicPicked:false,
     opReward,
     cardChoices, strategyChoices:offered, strategyPicked:false,
     cardPicked: false,
@@ -920,8 +942,8 @@ function renderReward() {
       ${
         rw.relic
           ? `<div class="resonance-item">
-               <span class="resonance-badge badge-qed">${rw.relic.icon} 유물 획득</span>
-               <div class="resonance-text"><strong>${rw.relic.name}</strong> — ${rw.relic.desc}</div>
+               <span class="resonance-badge badge-qed">${rw.relic.icon} 유물 보상</span>
+               <div class="resonance-text"><strong>${rw.relic.name}</strong> — ${rw.relic.desc}</div><button id="btn-claim-relic" class="btn-secondary" ${rw.relicPicked?'disabled':''}>${rw.relicPicked?'수령 완료':'유물 획득 ('+state.run.relics.length+'/'+LIMITS.relics+')'}</button>
              </div>`
           : ''
       }
@@ -966,18 +988,12 @@ function renderReward() {
       const idx = Number(btn.dataset.rewardCard);
       const card = rw.cardChoices[idx];
       if (!card || rw.cardPicked) return;
-      state.run.deck.push({
-        ...card,
-        uid: `rew-${Date.now()}-${Math.floor(state.rng() * 9999)}`
-      });
-      rw.cardPicked = true;
-      sfx.clickCard();
-      showToast(`덱에 숫자 [${card.value}] 카드를 추가했습니다!`, 'good');
-      renderReward();
+      acquire('deck',{...card,uid:'rew-'+Date.now()+'-'+idx},()=>{rw.cardPicked=true;sfx.clickCard();showToast('카드 획득','good');updateHud();renderReward();});
     });
   });
 
-  els.root.querySelectorAll('[data-strategy]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.strategy;if(rw.strategyPicked||!rw.strategyChoices.includes(id))return;state.run.strategies.push(id);if(state.run.equippedStrategies.length<3)state.run.equippedStrategies.push(id);rw.strategyPicked=true;updateHud();renderReward();}));
+  document.getElementById('btn-claim-relic')?.addEventListener('click',()=>{if(!rw.relicPicked)acquire('relics',rw.relic.id,()=>{rw.relicPicked=true;updateHud();renderReward();});});
+  els.root.querySelectorAll('[data-strategy]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.strategy;if(rw.strategyPicked||!rw.strategyChoices.includes(id))return;acquire('strategies',id,()=>{rw.strategyPicked=true;updateHud();renderReward();});}));
   const skipBtn = document.getElementById('btn-skip-card');
   if (skipBtn) {
     skipBtn.addEventListener('click', () => {
@@ -989,6 +1005,7 @@ function renderReward() {
   }
 
   document.getElementById('btn-reward-continue').addEventListener('click', () => {
+    if(rw.relic&&!rw.relicPicked&&canAdd(state.run.relics,'relics')){addOrReplace(state.run.relics,'relics',rw.relic.id);rw.relicPicked=true;}
     if (rw.isBoss) {
       state.run.floor += 1;
       state.run.hp = Math.min(state.run.maxHp, state.run.hp + 15);
@@ -1121,11 +1138,7 @@ function renderShop() {
     btn.addEventListener('click', () => {
       const slot = s.cards[Number(btn.dataset.buyCard)];
       if (!slot || slot.sold || r.gold < slot.price) return;
-      r.gold -= slot.price;
-      slot.sold = true;
-      r.deck.push({ ...slot.item, uid: `shop-${Date.now()}-${Math.floor(state.rng() * 9999)}` });
-      sfx.clickCard();
-      renderShop();
+      acquire('deck',{...slot.item,uid:'shop-'+Date.now()+'-'+btn.dataset.buyCard},()=>{r.gold-=slot.price;slot.sold=true;sfx.clickCard();updateHud();renderShop();});
     });
   });
 
@@ -1133,11 +1146,7 @@ function renderShop() {
   if (relicBtn) {
     relicBtn.addEventListener('click', () => {
       if (s.relicSlot.sold || r.gold < s.relicSlot.price) return;
-      r.gold -= s.relicSlot.price;
-      s.relicSlot.sold = true;
-      r.relics.push(s.relicSlot.item.id);
-      sfx.qed();
-      renderShop();
+      acquire('relics',s.relicSlot.item.id,()=>{r.gold-=s.relicSlot.price;s.relicSlot.sold=true;sfx.qed();updateHud();renderShop();});
     });
   }
 
@@ -1180,7 +1189,7 @@ function renderRest() {
     const label={enchant:'인챈트',enhance:'효과 강화',cleanse:'저주 제거'}[action];
     els.root.innerHTML=`<section class="panel-center"><h2>${label} · 보유 골드 ${r.gold}</h2>${action==='enchant'?`<label>부여할 효과 <select id="enchant-effect" class="enchant-select">${Object.entries(CARD_EFFECTS).map(([id,e])=>`<option value="${id}">${e.name} — ${e.text} +${e.amount}</option>`).join('')}</select></label>`:''}<div class="deck-grid">${r.deck.map((c,i)=>{const cost=enchantCost(c,action);return `<button class="choice-card" data-enchant="${i}" ${cost===null||r.gold<cost?'disabled':''}><div class="deck-mini-val">${c.value}</div><div class="choice-desc">${c.tag} · ${cardDescription(c)} · ${cost===null?'불가':cost+' 골드'}</div></button>`}).join('')}</div><button id="back-rest" class="btn-secondary">뒤로</button></section>`;
     document.getElementById('back-rest').onclick=()=>{state.restUpgradeMode=false;renderRest();};
-    els.root.querySelectorAll('[data-enchant]').forEach(btn=>btn.onclick=()=>{const card=r.deck[Number(btn.dataset.enchant)],cost=enchantCost(card,action);if(cost===null||r.gold<cost||!applyEnchant(card,action,document.getElementById('enchant-effect')?.value))return;r.gold-=cost;state.restUpgradeMode=false;state.screen='map';showToast(label+' 완료 · '+cost+' 골드','good');render();});return;
+    els.root.querySelectorAll('[data-enchant]').forEach(btn=>btn.onclick=()=>{const card=r.deck[Number(btn.dataset.enchant)],cost=enchantCost(card,action);if(cost===null||r.gold<cost||!applyEnchant(card,action,document.getElementById('enchant-effect')?.value))return;r.gold-=cost;state.restUpgradeMode=false;state.restEnchantUsed=true;showToast(label+' 완료 · '+cost+' 골드','good');updateHud();renderRest();});return;
   }
   if (state.restUpgradeMode) {
     els.root.innerHTML = `
@@ -1234,7 +1243,7 @@ function renderRest() {
       <div class="section-banner">
         <div>
           <h2>🔥 증명의 제단</h2>
-          <p>잠시 숨을 고르며 체력을 회복하거나 수식을 연마하세요.</p>
+          <p>유료 인챈트·효과 강화·해주 중 1회와 회복·숫자 연마·룬 강화 중 1회를 함께 선택할 수 있습니다.</p>
         </div>
       </div>
 
@@ -1249,9 +1258,9 @@ function renderRest() {
           <div class="choice-desc">덱의 숫자 카드 1장을 선택해 값 +1 및 유연(±1) 특성을 부여합니다.</div>
         </button>
 
-        <button class="choice-card" id="btn-rest-enchant"><div class="choice-title">인챈트</div><div class="choice-desc">효과 없는 카드에 효과 부여 (20 + 숫자 절댓값 × 5 골드)</div></button>
-        <button class="choice-card" id="btn-rest-enhance"><div class="choice-title">효과 강화</div><div class="choice-desc">기존 효과 1회 강화 (25 + 숫자 절댓값 × 4 골드)</div></button>
-        <button class="choice-card" id="btn-rest-cleanse"><div class="choice-title">저주 제거</div><div class="choice-desc">해주 가능한 저주만 제거, 좋은 효과 유지 (25 + 숫자 절댓값 × 3 골드)</div></button>
+        <button class="choice-card" id="btn-rest-enchant" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">인챈트</div><div class="choice-desc">효과 없는 카드에 효과 부여 (15 + 숫자 절댓값 × 4 골드)</div></button>
+        <button class="choice-card" id="btn-rest-enhance" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">효과 강화</div><div class="choice-desc">기존 효과 1회 강화 (20 + 숫자 절댓값 × 3 골드)</div></button>
+        <button class="choice-card" id="btn-rest-cleanse" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">저주 제거</div><div class="choice-desc">해주 가능한 저주만 제거, 좋은 효과 유지 (25 + 숫자 절댓값 × 3 골드)</div></button>
         <button class="choice-card" id="btn-rest-op">
           <div class="choice-title"><span>× 곱셈 룬 연성</span><span class="price-tag">× 충전 +1</span></div>
           <div class="choice-desc">매 턴 사용할 수 있는 곱셈(×) 룬의 횟수를 영구히 +1 늘립니다.</div>
@@ -1377,8 +1386,8 @@ function renderEvent() {
       if (ev.pickedDoor === ev.prizeDoor) {
         const relic = pickUnownedRelic(r.relics, state.rng);
         if (relic) {
-          r.relics.push(relic.id);
-          ev.outcomeText = `🎉 확률의 승리! 유물 [${relic.icon} ${relic.name}]을 획득했습니다!`;
+          acquire('relics',relic.id,()=>{updateHud();showToast('유물 획득: '+relic.name,'good');});
+          ev.outcomeText = `🎉 확률의 승리! 유물 [${relic.icon} ${relic.name}]을 보상으로 제안받았습니다!`;
         } else {
           r.gold += 55;
           ev.outcomeText = '🎉 확률의 승리! +55 골드를 획득했습니다!';
@@ -1519,8 +1528,8 @@ function renderEvent() {
     r.maxHp += 5;
     const relic = pickUnownedRelic(r.relics, state.rng);
     if (relic) {
-      r.relics.push(relic.id);
-      ev.outcomeText = `🏹 체력 ${cost}을 바치고 최대 체력 +5, 유물 [${relic.icon} ${relic.name}]을 얻었습니다!`;
+      acquire('relics',relic.id,()=>{updateHud();showToast('유물 획득: '+relic.name,'good');});
+      ev.outcomeText = `🏹 체력 ${cost}을 바치고 최대 체력 +5, 유물 [${relic.icon} ${relic.name}]을 보상으로 제안받았습니다!`;
     } else {
       r.gold += 60;
       ev.outcomeText = `🏹 체력 ${cost}을 바치고 최대 체력 +5 및 +60 골드를 얻었습니다!`;
@@ -1608,15 +1617,25 @@ function closeModal() {
   els.modalOverlay.classList.add('hidden');
 }
 
+function acquire(kind,item,onDone){
+ const r=state.run,list=r[kind],limit=LIMITS[kind];
+ const describe=x=>kind==='deck'?x.value+' · '+x.tag+' — '+cardDescription(x):kind==='relics'?RELICS[x].name+' — '+RELICS[x].desc:STRATEGIES[x].name+' — '+STRATEGIES[x].text;
+ function finish(index){const old=list[index];if(!addOrReplace(list,kind,item,index))return;if(kind==='strategies'){r.equippedStrategies=r.equippedStrategies.filter(id=>id!==old&&list.includes(id));if(!r.equippedStrategies.includes(item))r.equippedStrategies.push(item);}closeModal();onDone?.();}
+ if(canAdd(list,kind)){finish(null);return;}
+ openModal(`<div class="modal-header"><h3>보유 한도 ${limit}개 · 교체할 항목 선택</h3><button class="hud-btn" data-close-modal>취소</button></div><p>새 항목: ${describe(item)}</p><p>기존 항목을 선택하면 버리고 새 항목을 얻습니다.</p><div class="choices-grid">${list.map((x,i)=>`<button class="choice-card" data-replace="${i}">${describe(x)}</button>`).join('')}</div>`);
+ els.modalCard.querySelectorAll('[data-replace]').forEach(btn=>btn.onclick=()=>finish(Number(btn.dataset.replace)));
+}
+
 function openDeckModal() {
   if (!state.run) return;
   const sorted = [...state.run.deck].sort((a, b) => a.value - b.value);
   openModal(`
     <div class="modal-header">
-      <h3>🃏 현재 숫자 덱 (${sorted.length}장)</h3>
+      <h3>🃏 현재 숫자 덱 (${sorted.length}/${LIMITS.deck}장)</h3>
       <button class="hud-btn" data-close-modal>닫기</button>
     </div>
-    <h3>전략 패시브 (장착 ${state.run.equippedStrategies.length}/3)</h3>
+    <h3>유물 (${state.run.relics.length}/${LIMITS.relics})</h3><div class="choices-grid">${state.run.relics.map(id=>`<div class="choice-card"><strong>${RELICS[id].name}</strong><div class="choice-desc">${RELICS[id].desc}</div></div>`).join('')}</div>
+    <h3>전략 패시브 (장착 ${state.run.equippedStrategies.length}/${LIMITS.strategies})</h3>
     <div class="choices-grid">${state.run.strategies.map(id=>`<button class="choice-card" data-equip="${id}" ${state.screen!=='map'?'disabled':''}><div class="choice-title">${state.run.equippedStrategies.includes(id)?'✓ ':''}${STRATEGIES[id].name}</div><div class="choice-desc">${STRATEGIES[id].text}</div></button>`).join('')||'정예/보스 보상에서 획득'}</div>
     <p class="result-sub">장착 변경은 지도 화면에서만 가능합니다.</p>
     <div class="deck-grid">
@@ -1643,7 +1662,7 @@ function openGuideModal() {
       <button class="hud-btn" data-close-modal>닫기</button>
     </div>
     <div class="resonance-preview-list">
-      <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 1 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
+      <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 1 · 숫자 3~4장 +1, 5~6장 +2, 이후 두 장마다 +1 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
       <div class="resonance-item">
         <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
         <div class="resonance-text">Q.E.D. 인장: 첫 턴 관통 +5, 보스 관통 +12, 그 외 즉사. 광역·저주 위력 감소 시 발동하지 않음.</div>
@@ -1707,7 +1726,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeModal();
     return;
   }
-  if (state.screen !== 'combat' || !state.combat) return;
+  if (state.screen !== 'combat' || !state.combat || state.enemyAnimating) return;
 
   if (e.key >= '1' && e.key <= '9') {
     const idx = Number(e.key) - 1;
