@@ -111,7 +111,7 @@ function pickNodeType(col, row, rng) {
 
 export function pickEncounterIds(floor, nodeType, rng) {
   const pool = FLOOR_ENCOUNTER_POOLS[floor] || FLOOR_ENCOUNTER_POOLS[1];
-  if (nodeType === 'boss') return [...pool.boss];
+  if (nodeType === 'boss') return [...pool.boss[Math.floor(rng()*pool.boss.length)]];
   if (nodeType === 'elite') {
     const idx = Math.floor(rng() * pool.elite.length);
     return [...pool.elite[idx]];

@@ -1384,3 +1384,8 @@ button:disabled {
 .num-card{height:auto;min-height:150px;}
 .strategy-chip{width:auto;max-width:130px;font-size:.75rem;padding:4px 8px;color:var(--cyan);}
 .enchant-select{max-width:100%;padding:8px;border:1px solid #64748b;border-radius:6px;background:#111827;color:#f8fafc;}
+
+/* Stage 3: multi enemy layout, retain existing illustrations. */
+.enemies-stage{flex-wrap:wrap;align-items:stretch;}
+.enemy-card{min-width:180px;flex:1 1 220px;max-width:480px;}
+.enemy-statuses{flex-wrap:wrap;}

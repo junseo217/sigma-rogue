@@ -1,13 +1,13 @@
 // Shared balance rules for formula preview and execution.
 export const OP_AP_COST={'*':1,'^':2,'!':2};
 export function highCardCost(value){return value>=7?1:0;}
-export function formulaCost(tokens,discount=0){
+export function formulaCost(tokens,discount=0,aoe=false){
  const numbers=tokens.filter(t=>t.type==='num');
  const ops=tokens.filter(t=>['op','func','postfix'].includes(t.type)).map(t=>t.op);
  const high=numbers.some(t=>highCardCost(t.value)>0)?1:0;
  const opCost=ops.reduce((s,o)=>s+(OP_AP_COST[o]||0),0);
  const usedDiscount=ops.includes('*')?Math.min(Math.max(0,discount),ops.filter(o=>o==='*').length):0;
- return {apCost:1+high+opCost-usedDiscount,high,opCost,usedDiscount};
+ return {apCost:1+high+opCost-usedDiscount+(aoe?1:0),high,opCost,usedDiscount,aoe};
 }
 export function scaledPower(x){
  if(x<=0)return 0;

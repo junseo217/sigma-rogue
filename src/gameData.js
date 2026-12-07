@@ -63,11 +63,15 @@ export const SPECIAL_CARDS_POOL = [
  {value:3,tag:'유연 ±1',kind:'flex',flex:true},
  {value:2,tag:'연산 축적',kind:'special',effect:'sub_charge'},
  {value:1,tag:'기초의 정리',kind:'special',effect:'add_discount'},
- {value:2,tag:'역산의 원리',kind:'special',effect:'inverse_draw'}
+ {value:2,tag:'역산의 원리',kind:'special',effect:'inverse_draw'},
+ {value:2,tag:'분배의 법칙',kind:'special',aoe:'add'},
+ {value:3,tag:'파동의 정리',kind:'special',aoe:'even'},
+ {value:1,tag:'연쇄 증명',kind:'special',aoe:'diverse'}
 ];
 export const CURSED_CARDS_POOL=[
  {value:9,tag:'봉인된 지수',kind:'curse',curse:'sealed_power'},
- {value:5,tag:'위태로운 장벽',kind:'curse',effect:'even_guard',curse:'mul_penalty'}
+ {value:5,tag:'위태로운 장벽',kind:'curse',effect:'even_guard',curse:'mul_penalty'},
+ {value:4,tag:'불완전한 확산',kind:'curse',aoe:'always',curse:'aoe_mul_penalty'}
 ];
 
 export const RELICS = {
@@ -143,7 +147,7 @@ export const RELICS = {
     id: 'qed_seal',
     name: 'Q.E.D. 증명 인장',
     icon: '🎯',
-    desc: '공격 결과가 적 현재 HP와 같으면 방어 무시 즉사, 골드 +20 및 AP 1 반환. 저주 위력 감소 시 발동하지 않음.',
+    desc: '적 HP와 같은 단일 공격: 첫 턴 일반·정예 관통 +5, 보스 관통 +12, 그 외 즉사·골드 +20·AP 1 반환. 저주 위력 감소 시 미발동.',
     rarity: 'uncommon'
   },
   modulo_clock: {
@@ -168,7 +172,7 @@ export const ENEMY_TEMPLATES = {
     name: '소수 슬라임',
     hpRange: [17, 23],
     traitName: '소수 방벽',
-    traitDesc: '소수 피해 ×1.5 | 합성수(비소수) 피해 ×0.6',
+    traitDesc: '초기 방어도 8. 소수 공격으로 방어도를 제거.',
     traitType: 'prime_armor',
     baseAtk: 7,
     art: 'slime',
@@ -178,8 +182,8 @@ export const ENEMY_TEMPLATES = {
     id: 'parity_goblin',
     name: '짝수 고블린',
     hpRange: [20, 26],
-    traitName: '우함수 갑옷',
-    traitDesc: '짝수 피해 ×1.35 | 홀수 피해 ×0.7',
+    traitName: '홀짝 반전',
+    traitDesc: '처음 홀수 피해 50% 감소. 감소되지 않은 양수 공격 후 반전.',
     traitType: 'even_weak',
     baseAtk: 8,
     art: 'polygon',
@@ -189,8 +193,8 @@ export const ENEMY_TEMPLATES = {
     id: 'divisor_bat',
     name: '약수 박쥐',
     hpRange: [18, 24],
-    traitName: '인수분해 약점',
-    traitDesc: '현재 HP의 약수로 공격하면 취약(피해+50%) 부여',
+    traitName: '인수분해',
+    traitDesc: '공격 직전 HP의 진약수(1 제외)로 공격하면 이번 턴 공격력 50% 감소.',
     traitType: 'divisor_stun',
     baseAtk: 6,
     art: 'wing',
@@ -201,7 +205,7 @@ export const ENEMY_TEMPLATES = {
     name: '노이즈 임프',
     hpRange: [16, 21],
     traitName: '산술 교란',
-    traitDesc: '매 2턴마다 방해 카드(-3)를 버린 덱에 섞음',
+    traitDesc: '2턴마다 -3 교란 카드 생성. 양수 또는 0 수식에 사용하면 전투 중 소멸.',
     traitType: 'curse_noise',
     baseAtk: 6,
     art: 'spark',
@@ -213,8 +217,8 @@ export const ENEMY_TEMPLATES = {
     id: 'modulo_sentinel',
     name: '정예 · 모듈로 파수꾼',
     hpRange: [37, 43],
-    traitName: '합동 방패 (mod 5 ≡ 2)',
-    traitDesc: '결과 ≡ 2 (mod 5)로 공격 시 방어도 파쇄 + 피해 ×1.8',
+    traitName: '합동 방패',
+    traitDesc: '2턴마다 방어도 15. 표시된 mod 5 조건 공격 시 방어 제거 및 이번 행동 피해 50% 감소.',
     traitType: 'mod_weak',
     modBase: 5,
     modRem: 2,
@@ -227,8 +231,8 @@ export const ENEMY_TEMPLATES = {
     id: 'sieve_sovereign',
     name: 'BOSS · 에라토스테네스의 군주',
     hpRange: [67, 73],
-    traitName: '소수 체(Sieve)',
-    traitDesc: '소수 공격 ×1.4 | 홀수 턴마다 방어도 +8 획득',
+    traitName: '소수의 체',
+    traitDesc: '기믹형 보스. 서로 다른 소수로 봉인 2개 해제. HP 50% 이하에서는 반복 소수 피해 70% 감소.',
     traitType: 'boss_sieve',
     baseAtk: 11,
     art: 'crown',
@@ -242,7 +246,7 @@ export const ENEMY_TEMPLATES = {
     name: '제곱수 가고일',
     hpRange: [32, 42],
     traitName: '기하 장갑',
-    traitDesc: '매 턴 방어도 +6 | 완전제곱수 공격 시 방어 무시 + ×1.6 피해',
+    traitDesc: '턴 종료 방어도 +6. 제곱수 공격 시 방어도 제거 및 다음 방어 획득 차단.',
     traitType: 'square_weak',
     baseAtk: 10,
     art: 'cube',
@@ -252,8 +256,8 @@ export const ENEMY_TEMPLATES = {
     id: 'fibonacci_hydra',
     name: '피보나치 히드라',
     hpRange: [34, 45],
-    traitName: '황금 비늘',
-    traitDesc: '피보나치 수 피해 ×1.75 | 턴마다 공격력 +2 증가',
+    traitName: '수열 재생',
+    traitDesc: '턴마다 피보나치 수만큼 공격력 누적 증가. 피보나치 공격에 누적 초기화.',
     traitType: 'fib_weak',
     baseAtk: 8,
     art: 'spiral',
@@ -263,8 +267,8 @@ export const ENEMY_TEMPLATES = {
     id: 'modulo_wraith',
     name: '모듈로 망령',
     hpRange: [29, 38],
-    traitName: '합동 장벽 (mod 4 ≡ 3)',
-    traitDesc: '결과 ≡ 3 (mod 4) 공격 시 피해 ×1.75 & 약화 부여',
+    traitName: '잔여의 저주',
+    traitDesc: '직전 공격과 mod 4 나머지가 같으면 피해 60% 감소, 방어도 +5.',
     traitType: 'mod_weak',
     modBase: 4,
     modRem: 3,
@@ -276,8 +280,8 @@ export const ENEMY_TEMPLATES = {
     id: 'euclid_warden',
     name: '정예 · 유클리드 호제 거인',
     hpRange: [58, 66],
-    traitName: '공약수 봉인',
-    traitDesc: '현재 HP와 공약수(>1)를 갖는 수식으로 공격 시 방어도 파쇄 + 피해 ×1.5',
+    traitName: '최대공약수 봉인',
+    traitDesc: '봉인 수 12. 공격 결과와의 최대공약수로 봉인을 나눔. 봉인 중 피해 50% 감소.',
     traitType: 'gcd_weak',
     baseAtk: 13,
     art: 'cube',
@@ -288,8 +292,8 @@ export const ENEMY_TEMPLATES = {
     id: 'pascal_colossus',
     name: 'BOSS · 파스칼의 거신',
     hpRange: [108, 120],
-    traitName: '이항 계수 장벽',
-    traitDesc: '3항 이상 수식에 약점(피해 ×1.35) | 매 턴 방어도와 공격을 번갈아 강화',
+    traitName: '조합과 전환',
+    traitDesc: '기믹형 보스. 3장 이상 공격에 약하며 HP 50% 이하에서는 방어 수식 선행으로 피해 감소 해제.',
     traitType: 'boss_pascal',
     baseAtk: 13,
     art: 'triangle',
@@ -302,8 +306,8 @@ export const ENEMY_TEMPLATES = {
     id: 'exponent_demon',
     name: '지수 악마',
     hpRange: [48, 58],
-    traitName: '기하급수 증폭',
-    traitDesc: '공격력이 10 → 13 → 17 → 22로 가속 상승',
+    traitName: '지수적 폭주',
+    traitDesc: '턴마다 공격력 증가. 강력 연산 공격에 +3, 뺄셈·나눗셈으로 1~5 공격 시 -4.',
     traitType: 'exp_ramp',
     baseAtk: 10,
     art: 'spark',
@@ -313,8 +317,8 @@ export const ENEMY_TEMPLATES = {
     id: 'prime_sentinel_3',
     name: '무한 소수 골렘',
     hpRange: [53, 61],
-    traitName: '고차 소수 방벽',
-    traitDesc: '10 이상 소수 피해 ×1.6 | 합성수 피해 ×0.65',
+    traitName: '수의 적응',
+    traitDesc: '같은 수 반복 공격 피해 80% 감소. 직전 결과와 서로소인 2 이상 수에 피해 25% 증가.',
     traitType: 'prime_armor',
     baseAtk: 14,
     art: 'polygon',
@@ -324,8 +328,8 @@ export const ENEMY_TEMPLATES = {
     id: 'laplace_avatar',
     name: '정예 · 라플라스의 결정자',
     hpRange: [76, 88],
-    traitName: '인과율 방정식',
-    traitDesc: '홀수 턴에는 홀수 피해, 짝수 턴에는 짝수 피해에 취약 (×1.6)',
+    traitName: '미래 예측',
+    traitDesc: '예고 연산자 공격 피해 50% 감소 및 방어도 +5. 다른 연산자 첫 공격 피해 +25%.',
     traitType: 'turn_parity',
     baseAtk: 15,
     art: 'spiral',
@@ -336,8 +340,8 @@ export const ENEMY_TEMPLATES = {
     id: 'omega_compound_lich',
     name: 'FINAL BOSS · 복리 리치 Ω',
     hpRange: [148, 165],
-    traitName: '복리 증식 (e^rt)',
-    traitDesc: '2턴마다 남은 HP의 15%만큼 복리 재생!',
+    traitName: '무한 증식',
+    traitDesc: '기믹형 보스. 회복→연산 봉쇄→증명 봉인, HP 70%와 30%에서 전환.',
     traitType: 'boss_compound',
     baseAtk: 15,
     art: 'crown',
@@ -346,22 +350,16 @@ export const ENEMY_TEMPLATES = {
   }
 };
 
+// Power bosses retain simple direct-damage gameplay; their HP is intentionally higher.
+Object.assign(ENEMY_TEMPLATES,{
+ iron_axiom:{id:'iron_axiom',name:'BOSS · 강철의 공리',hpRange:[100,112],baseAtk:11,traitName:'강철의 의지',traitDesc:'화력형 보스. 높은 HP, 절반 이하 공격력 +3. 복잡한 공략 조건 없음.',traitType:'power_boss',art:'cube',color:'#a78bfa',isBoss:true,bossType:'power'},
+ vector_titan:{id:'vector_titan',name:'BOSS · 벡터 타이탄',hpRange:[145,160],baseAtk:14,traitName:'충격량',traitDesc:'화력형 보스. 강공격과 연속 공격을 교대로 수행, HP 절반 이하 공격력 +3.',traitType:'power_boss',art:'triangle',color:'#38bdf8',isBoss:true,bossType:'power'},
+ infinity_beast:{id:'infinity_beast',name:'FINAL BOSS · 무한의 짐승',hpRange:[205,225],baseAtk:17,traitName:'무한의 힘',traitDesc:'화력형 보스. 높은 HP와 강공격, HP 절반 이하 공격력 +3.',traitType:'power_boss',art:'crown',color:'#fb7185',isBoss:true,bossType:'power'}
+});
 export const FLOOR_ENCOUNTER_POOLS = {
-  1: {
-    normal: [['prime_slime'], ['parity_goblin'], ['divisor_bat'], ['null_imp', 'divisor_bat']],
-    elite: [['modulo_sentinel']],
-    boss: ['sieve_sovereign']
-  },
-  2: {
-    normal: [['square_gargoyle'], ['fibonacci_hydra'], ['modulo_wraith'], ['parity_goblin', 'null_imp']],
-    elite: [['euclid_warden']],
-    boss: ['pascal_colossus']
-  },
-  3: {
-    normal: [['exponent_demon'], ['prime_sentinel_3'], ['fibonacci_hydra', 'modulo_wraith']],
-    elite: [['laplace_avatar']],
-    boss: ['omega_compound_lich']
-  }
+ 1:{normal:[['prime_slime'],['parity_goblin'],['divisor_bat'],['null_imp'],['prime_slime','parity_goblin'],['null_imp','divisor_bat'],['prime_slime','null_imp']],elite:[['modulo_sentinel']],boss:[['sieve_sovereign'],['iron_axiom']]},
+ 2:{normal:[['square_gargoyle'],['fibonacci_hydra'],['modulo_wraith'],['square_gargoyle+'],['fibonacci_hydra+'],['modulo_wraith+'],['square_gargoyle','fibonacci_hydra'],['parity_goblin','null_imp'],['modulo_wraith','divisor_bat']],elite:[['euclid_warden']],boss:[['pascal_colossus'],['vector_titan']]},
+ 3:{normal:[['exponent_demon+'],['prime_sentinel_3+'],['fibonacci_hydra+'],['exponent_demon'],['prime_sentinel_3'],['fibonacci_hydra','modulo_wraith'],['exponent_demon','prime_sentinel_3'],['square_gargoyle','exponent_demon'],['prime_slime','modulo_wraith','fibonacci_hydra'],['null_imp','parity_goblin','divisor_bat','prime_slime']],elite:[['laplace_avatar']],boss:[['omega_compound_lich'],['infinity_beast']]}
 };
 
 export const MYSTERY_EVENTS = [

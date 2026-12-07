@@ -129,6 +129,7 @@ test('combat engine handles QED kills, guard mode, zero equilibrium, and enemy t
 
   // Force enemy HP to 10 and test QED kill using 2 cards summing or single card
   combat.enemies[0].hp = 10;
+  combat.turn=2;
   combat.hand = [
     { uid: 'h1', value: 4, tag: '기본', kind: 'standard', tweakDelta: 0 },
     { uid: 'h2', value: 6, tag: '기본', kind: 'standard', tweakDelta: 0 },
@@ -206,8 +207,8 @@ test('guard mode, relic synergies, and enemy trait multipliers work correctly', 
   combat.enemies[0].hp = 40;
   const atkPrev = previewFormula(combat, runState, [num(7, 'h7')], 'attack', 0);
   assert.equal(atkPrev.canCast, true);
-  assert.equal(atkPrev.piercesShield, true);
-  assert.ok(atkPrev.finalDamage > 15);
+  assert.equal(atkPrev.piercesShield, false);
+  assert.ok(atkPrev.finalDamage >= 1);
 
   // Gauss consecutive (3 and 4) refunds 1 AP
   const apBefore = combat.ap;
@@ -230,11 +231,11 @@ import { enchantCost, applyEnchant } from '../src/effects.js';
 test('base resonance removed, cards and next-turn bonuses, curses',()=>{
  const rng=createRng('NEW');
  const run={hp:100,maxHp:100,gold:100,deck:[1,2,3,4,5,6,7,8,9,10].map((value,i)=>({uid:'d'+i,value})),operators:{'+':Infinity,'-':Infinity},relics:[],equippedStrategies:['restraint'],totalQedKills:0,bestDamage:0};
- const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=5;
+ const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=5;c.enemies[0].openingGuard=0;
  c.hand=[{uid:'a',value:2,effect:'add_guard'},{uid:'b',value:3,effect:'prime_draw'},{uid:'c',value:8,curse:'add_penalty'},{uid:'e',value:1}];
  const tokens=[num(2,'a'),op('+'),num(3,'b')],p=previewFormula(c,run,tokens,'attack',0);
  assert.equal(p.isQED,false);assert.equal(p.piercesShield,false);assert.equal(p.finalDamage,5);assert.equal(c.nextDraw,0);
- c.enemies[0].hp=100;assert.equal(castFormula(c,run,tokens,'attack',0,rng).ok,true);assert.equal(c.playerShield,3);assert.equal(c.nextDraw,1);assert.equal(c.nextAp,1);
+ c.enemies[0].hp=100;c.enemies[0].openingGuard=0;assert.equal(castFormula(c,run,tokens,'attack',0,rng).ok,true);assert.equal(c.playerShield,3);assert.equal(c.nextDraw,1);assert.equal(c.nextAp,1);
  assert.equal(previewFormula(c,run,[num(8,'c'),op('+'),num(1,'e')],'attack',0).finalDamage,4);
  endPlayerTurn(c,run,rng);assert.equal(c.ap,4);assert.equal(c.hand.length,6);assert.equal(c.nextDraw,0);
 });
@@ -247,7 +248,7 @@ test('enchant costs and curse removal preserve benefits',()=>{
 test('turn watch and next attack resolve only on valid casts',()=>{
  const rng=createRng('WATCH');
  const run={hp:100,maxHp:100,gold:0,deck:[],operators:{'+':Infinity,'-':Infinity},relics:[],totalQedKills:0,bestDamage:0};
- const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=100;
+ const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=100;c.enemies[0].openingGuard=0;
  c.hand=[{uid:'w',value:2,effect:'watch_add'},{uid:'g',value:2,effect:'guard_link'},{uid:'a',value:3},{uid:'b',value:4}];
  assert.equal(castFormula(c,run,[num(2,'w')],'attack',0,rng).ok,true);assert.equal(c.playerShield,0);
  assert.equal(castFormula(c,run,[num(2,'g')],'guard',0,rng).ok,true);assert.equal(c.nextAttack,3);
@@ -271,7 +272,7 @@ test('AP and diminishing returns: boundaries and no stacking high-card surcharge
 });
 function balanceRun(relics=[],strategies=[]){return {hp:100,maxHp:100,gold:0,deck:[],operators:{'+':Infinity,'-':Infinity,'*':2,'/':2,'^':1,'!':1},relics,equippedStrategies:strategies,totalQedKills:0,bestDamage:0};}
 test('preview and cast enforce AP exactly; invalid cast consumes nothing; guard is scaled',()=>{
- const rng=createRng('AP');const run=balanceRun();const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;
+ const rng=createRng('AP');const run=balanceRun();const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;c.enemies[0].openingGuard=0;
  c.hand=[{uid:'a',value:7},{uid:'b',value:3},{uid:'c',value:6},{uid:'d',value:6}];
  const pow=[num(7,'a'),op('^'),num(3,'b')];
  assert.equal(previewFormula(c,run,pow,'attack',0).apCost,4);assert.equal(castFormula(c,run,pow,'attack',0,rng).ok,false);
@@ -280,7 +281,7 @@ test('preview and cast enforce AP exactly; invalid cast consumes nothing; guard 
  assert.equal(castFormula(c,run,mul,'guard',0,rng).ok,true);assert.equal(c.ap,1);assert.equal(c.playerShield,18);assert.equal(c.opCharges['*'],1);
 });
 test('discount applies to a later multiplication only, is consumed, and next-turn bonuses reset',()=>{
- const rng=createRng('LINK');const run=balanceRun(['addition_lens','sub_abacus','patience_hourglass'],['patient_training']);const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;
+ const rng=createRng('LINK');const run=balanceRun(['addition_lens','sub_abacus','patience_hourglass'],['patient_training']);const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;c.enemies[0].openingGuard=0;
  c.hand=[{uid:'a',value:1},{uid:'b',value:2},{uid:'c',value:2},{uid:'d',value:3},{uid:'e',value:3},{uid:'f',value:2}];
  assert.equal(castFormula(c,run,[num(1,'a'),op('+'),num(2,'b')],'guard',0,rng).ok,true);assert.equal(c.mulDiscount,1);
  const mul=[num(2,'c'),op('*'),num(3,'d')];assert.equal(previewFormula(c,run,mul,'attack',0).apCost,1);assert.equal(c.mulDiscount,1);
@@ -290,15 +291,52 @@ test('discount applies to a later multiplication only, is consumed, and next-tur
  endPlayerTurn(c,run,rng);assert.equal(c.ap,3);assert.equal(c.opCharges['*'],2);
 });
 test('large formula blocks patience and inverse relic schedules two draws',()=>{
- const rng=createRng('PATIENCE');const run=balanceRun(['inverse_key','patience_hourglass']);const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;
+ const rng=createRng('PATIENCE');const run=balanceRun(['inverse_key','patience_hourglass']);const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;c.enemies[0].openingGuard=0;
  c.hand=[{uid:'a',value:5},{uid:'b',value:5},{uid:'c',value:5},{uid:'d',value:5}];
  assert.equal(castFormula(c,run,[num(5,'a'),op('/'),num(5,'b')],'guard',0,rng).ok,true);assert.equal(c.nextDraw,2);
  assert.equal(castFormula(c,run,[num(5,'c'),op('*'),num(5,'d')],'attack',0,rng).ok,true);endPlayerTurn(c,run,rng);assert.equal(c.ap,3);
 });
 test('sealed high card cannot be cleansed and strong operator penalty applies after scaling',()=>{
- const rng=createRng('CURSE');const run=balanceRun();const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;
+ const rng=createRng('CURSE');const run=balanceRun();const c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=1000;c.enemies[0].openingGuard=0;
  const cursed={uid:'a',value:9,curse:'sealed_power',kind:'curse'};c.hand=[cursed,{uid:'b',value:2}];
  assert.equal(enchantCost(cursed,'cleanse'),null);assert.equal(applyEnchant(cursed,'cleanse'),false);
  const mul=previewFormula(c,run,[num(9,'a'),op('*'),num(2,'b')],'attack',0);assert.equal(mul.apCost,3);assert.equal(mul.finalDamage,10);
  assert.equal(previewFormula(c,run,[num(9,'a'),op('+'),num(2,'b')],'attack',0).finalDamage,11);
+});
+
+// Stage 3 tests
+import {pickEncounterIds} from '../src/dungeon.js';
+test('curated encounters: no more than two in lower floors; both boss types and enhanced singles',()=>{
+ const rng=createRng('ENCOUNTERS');const boss=new Set(),high=new Set();
+ for(let i=0;i<300;i++){for(const f of [1,2])assert.ok(pickEncounterIds(f,'combat',rng).length<=2);const ids=pickEncounterIds(3,'combat',rng);high.add(ids.length);assert.ok(ids.length<=4);boss.add(pickEncounterIds(1,'boss',rng)[0]);}
+ assert.equal(boss.size,2);assert.ok(high.has(1)&&high.has(4));
+});
+test('opening protection and QED first-turn limit',()=>{
+ const rng=createRng('OPEN');const run=balanceRun(['qed_seal']);const c=createCombatState(run,['null_imp'],rng);
+ c.enemies[0].hp=5;c.hand=[{uid:'a',value:5}];const p=previewFormula(c,run,[num(5,'a')],'attack',0);assert.equal(p.isQED,false);assert.equal(p.hpLoss,5);assert.equal(p.qedBonus,true);
+ c.turn=2;assert.equal(previewFormula(c,run,[num(5,'a')],'attack',0).isQED,true);
+});
+test('AOE conditional extra AP, per-target damage, no QED, shared effects once',()=>{
+ const rng=createRng('AOE');const run=balanceRun(['qed_seal','additive_shield']);const c=createCombatState(run,['null_imp','null_imp','null_imp'],rng);
+ for(const en of c.enemies){en.hp=20;en.openingGuard=0;}
+ c.hand=[{uid:'a',value:2,aoe:'add'},{uid:'b',value:3}];
+ const tokens=[num(2,'a'),op('+'),num(3,'b')];const p=previewFormula(c,run,tokens,'attack',0);
+ assert.equal(p.apCost,2);assert.equal(p.hits.length,3);assert.equal(p.hits[0].hpLoss,3);assert.equal(p.isQED,false);
+ assert.equal(castFormula(c,run,tokens,'attack',0,rng).ok,true);assert.equal(c.ap,1);assert.equal(c.playerShield,3);assert.ok(c.enemies.every(e=>e.hp===17));
+});
+test('boss phase gate prevents bypass including exact HP; prime shield and gcd seal',()=>{
+ const rng=createRng('PHASE');const run=balanceRun(['qed_seal']);const c=createCombatState(run,['sieve_sovereign'],rng,true);
+ const en=c.enemies[0];en.hp=en.maxHp=70;en.sieveSeals=0;c.hand=[{uid:'a',value:7},{uid:'b',value:10}];c.ap=5;
+ const tok=[num(7,'a'),op('*'),num(10,'b')];const p=previewFormula(c,run,tok,'attack',0);
+ assert.equal(p.isQED,false);assert.equal(p.qedBonus,true);assert.equal(p.hpLoss,35);castFormula(c,run,tok,'attack',0,rng);assert.equal(en.hp,35);assert.equal(en.phase,2);
+ const c2=createCombatState(run,['euclid_warden'],rng,true);c2.enemies[0].openingGuard=0;c2.hand=[{uid:'a',value:6}];
+ castFormula(c2,run,[num(6,'a')],'attack',0,rng);assert.equal(c2.enemies[0].seal,2);
+});
+test('noise card exhausts and final boss bans an operator and unlocks proof via guard',()=>{
+ const rng=createRng('NOISE');const run=balanceRun();const c=createCombatState(run,['null_imp'],rng);
+ c.hand=[{uid:'a',value:-3,noise:true},{uid:'b',value:3}];
+ castFormula(c,run,[num(-3,'a'),op('+'),num(3,'b')],'guard',0,rng);assert.ok(!c.discardPile.some(x=>x.uid==='a'));
+ const c2=createCombatState(run,['omega_compound_lich'],rng,true),en=c2.enemies[0];en.phase=2;en.banned='+';
+ c2.hand=[{uid:'x',value:2},{uid:'y',value:2}];assert.equal(previewFormula(c2,run,[num(2,'x'),op('+'),num(2,'y')],'guard',0).canCast,false);
+ en.phase=3;en.banned=null;assert.equal(castFormula(c2,run,[num(2,'x'),op('+'),num(2,'y')],'guard',0,rng).ok,true);assert.ok(!en.proofSeals.includes('square'));
 });

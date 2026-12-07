@@ -12,7 +12,10 @@ export const CARD_EFFECTS={
  inverse_draw:{name:'역산의 원리',condition:'inverseOne',action:'nextDraw',amount:2,text:'나눗셈 포함 결과 1: 다음 턴 드로우'},
  watch_add:{name:'가법의 서약',condition:'add',action:'shield',amount:3,text:'사용 후 이번 턴 첫 덧셈 수식: 방어도',duration:'turn'}
 };
+export const AOE_TEXT={add:'덧셈 포함 공격',even:'짝수 결과 공격',diverse:'서로 다른 연산자 2종 이상 공격',always:'모든 공격'};
+export function activatesAoe(cards,ctx,mode){return mode==='attack'&&ctx.value>0&&cards.some(c=>c.aoe==='always'||c.aoe==='add'&&ctx.opsUsed.includes('+')||c.aoe==='even'&&ctx.isEven||c.aoe==='diverse'&&new Set(ctx.opsUsed).size>=2);}
 export const CURSES={
+ aoe_mul_penalty:{name:'확산의 저주',condition:'multiply',amount:5,text:'곱셈 포함 수식 최종 피해/기본 방어도 -5'},
  add_penalty:{name:'가법의 저주',condition:'add',amount:5,text:'덧셈 포함 수식 최종 피해/기본 방어도 -5'},
  mul_penalty:{name:'곱셈의 저주',condition:'multiply',amount:6,text:'곱셈 포함 수식 최종 피해/기본 방어도 -6'},
  sealed_power:{name:'봉인된 지수',condition:'strongOp',amount:8,locked:true,text:'곱셈·거듭제곱·팩토리얼 포함 수식 최종 피해/기본 방어도 -8 (해주 불가)'}
@@ -33,6 +36,7 @@ function amount(e,level=0){return e.amount+(level||0)*(['shield','damage','nextA
 export function cardDescription(c){
  const bits=[];
  if(CARD_EFFECTS[c.effect]){const e=CARD_EFFECTS[c.effect];bits.push(e.text+' +'+amount(e,c.effectLevel)+' (턴당 1회)');}
+ if(c.aoe)bits.push('광역: '+AOE_TEXT[c.aoe]+' 시 모든 적에 60% 피해, AP +1');
  if(CURSES[c.curse])bits.push('저주: '+CURSES[c.curse].text);
  if(c.flex)bits.push('유연 ±1');
  return bits.join(' / ')||c.note||'일반 숫자 카드';
@@ -93,12 +97,12 @@ export function applyEffectPlan(combat,p,rng,drawCards){
 export function enchantCost(card,action){
  if(action==='cleanse')return card.curse&&!CURSES[card.curse]?.locked?25+Math.abs(card.value)*3:null;
  if(action==='enhance')return CARD_EFFECTS[card.effect]&&(card.effectLevel||0)<1?25+Math.abs(card.value)*4:null;
- if(action==='enchant')return !card.effect?20+Math.abs(card.value)*5:null;
+ if(action==='enchant')return !card.effect&&!card.aoe?20+Math.abs(card.value)*5:null;
  return null;
 }
 export function applyEnchant(card,action,effect){
  if(enchantCost(card,action)===null)return false;
- if(action==='cleanse'){delete card.curse;if(card.kind==='curse')card.kind=card.effect?'special':card.flex?'flex':'standard';card.tag=card.effect?CARD_EFFECTS[card.effect].name:card.flex?'유연 ±1':'기본';}
+ if(action==='cleanse'){delete card.curse;if(card.kind==='curse')card.kind=card.effect||card.aoe?'special':card.flex?'flex':'standard';card.tag=card.effect?CARD_EFFECTS[card.effect].name:card.aoe?card.tag:card.flex?'유연 ±1':'기본';}
  if(action==='enhance')card.effectLevel=1;
  if(action==='enchant'){if(!CARD_EFFECTS[effect])return false;card.effect=effect;card.effectLevel=0;card.kind=card.curse?'curse':'special';card.tag=CARD_EFFECTS[effect].name;}
  return true;

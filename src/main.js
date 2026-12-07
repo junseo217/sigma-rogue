@@ -28,6 +28,7 @@ import {
 import { sfx } from './audio.js';
 import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant } from './effects.js';
 import { formulaCost, highCardCost, OP_AP_COST } from './balance.js';
+import { enemyStatus, blockedOperator } from './enemyMechanics.js';
 
 const STORAGE_KEY = 'sigma_rogue_records_v1';
 
@@ -239,7 +240,7 @@ function renderTitle() {
         <div class="resonance-preview-list">
           <div class="resonance-item">
             <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
-            <div class="resonance-text">Q.E.D. 증명 인장 보유 시 정확한 HP 공격으로 즉시 처치.</div>
+            <div class="resonance-text">Q.E.D. 인장: 일반·정예는 첫 턴 이후 즉사, 첫 턴은 관통 +5, 보스는 관통 +12. 광역 제외.</div>
           </div>
           <div class="resonance-item">
             <span class="resonance-badge badge-prime">✨ 소수</span>
@@ -504,7 +505,7 @@ function renderCombat() {
           resultBoxClass = 'valid-qed';
           subDisplay = '🎯 Q.E.D. 정확 처치!';
         } else {
-          subDisplay = `예상 피해 ${prev.finalDamage}`;
+          subDisplay = prev.aoe?'광역 · 총 HP 피해 '+prev.hits.reduce((sum,h)=>sum+h.hpLoss,0):`예상 HP 피해 ${prev.hits?.[0]?.hpLoss??prev.finalDamage}`;
         }
       }
     } else {
@@ -514,7 +515,7 @@ function renderCombat() {
     }
   }
 
-  if(state.tokens.length){const cost=formulaCost(state.tokens,c.mulDiscount);castBtnLabel+=' · AP '+cost.apCost;}
+  if(state.tokens.length){const cost=prev.apCost??formulaCost(state.tokens,c.mulDiscount).apCost;castBtnLabel+=' · AP '+cost;}
   const badgesHtml = (prev.badges || [])
     .map((b) => `<span class="resonance-badge ${prev.isQED ? 'badge-qed' : 'badge-prime'}">${b}</span>`)
     .join('');
@@ -548,6 +549,7 @@ function renderCombat() {
                     <div class="enemy-statuses">
                       ${e.weakTurns > 0 ? `<span class="status-chip">약화 ${e.weakTurns}턴</span>` : ''}
                       ${e.vulnTurns > 0 ? `<span class="status-chip">취약 ${e.vulnTurns}턴</span>` : ''}
+                      ${enemyStatus(e,c.turn).map(s=>`<span class="status-chip">${s}</span>`).join('')}
                     </div>
                   </div>
                 </div>
@@ -602,7 +604,7 @@ function renderCombat() {
           <div class="result-preview-box ${resultBoxClass}">
             <div class="result-main">${resultDisplay}</div>
             <div class="result-sub">${subDisplay}</div>
-            ${state.tokens.length?`<div class="result-sub">필요 AP ${formulaCost(state.tokens,c.mulDiscount).apCost} / 보유 ${c.ap}</div>`:''}
+            ${state.tokens.length?`<div class="result-sub">필요 AP ${(prev.apCost??formulaCost(state.tokens,c.mulDiscount).apCost)} / 보유 ${c.ap}</div>`:''}
           </div>
         </div>
 
@@ -629,10 +631,10 @@ function renderCombat() {
               .map((op) => {
                 const info = OPERATOR_INFO[op];
                 const rem = c.opCharges[op];
-                const disabled = Number.isFinite(rem) && rem <= 0;
+                const disabled = (Number.isFinite(rem) && rem <= 0)||!!blockedOperator(c,[op]);
                 return `
                   <button class="op-btn" data-op="${op}" ${disabled ? 'disabled' : ''} title="${info.name}: ${info.desc}">
-                    <span>${info.symbol}</span>
+                    <span>${info.symbol}${blockedOperator(c,[op])?' 🔒':''}</span>
                     <span class="op-charge">${Number.isFinite(rem) ? rem : '∞'}</span>${OP_AP_COST[op]?`<small>AP +${OP_AP_COST[op]}</small>`:''}
                   </button>
                 `;
@@ -654,7 +656,7 @@ function renderCombat() {
               const specialCls =
                 card.kind === 'curse'
                   ? 'curse-card'
-                  : card.effect
+                  : card.effect || card.aoe
                   ? 'special-prime'
                   : card.kind === 'zero'
                   ? 'special-zero'
@@ -824,7 +826,8 @@ function handleCast() {
     showToast(res.events[1], 'good');
   }
 
-  if (c.finished && c.victory) {
+  if(res.playerDead){saveRunRecords(false);state.screen='gameover';render();}
+  else if (c.finished && c.victory) {
     onCombatVictory();
   } else {
     render();
@@ -1643,7 +1646,7 @@ function openGuideModal() {
       <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 1 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
       <div class="resonance-item">
         <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
-        <div class="resonance-text">Q.E.D. 증명 인장 보유 시만 발동. 저주로 위력이 감소하면 발동하지 않음.</div>
+        <div class="resonance-text">Q.E.D. 인장: 첫 턴 관통 +5, 보스 관통 +12, 그 외 즉사. 광역·저주 위력 감소 시 발동하지 않음.</div>
       </div>
       <div class="resonance-item">
         <span class="resonance-badge badge-prime">✨ 소수 (Prime)</span>
