@@ -489,6 +489,7 @@ function renderEnemySvg(art, color) {
 
 function formulaDetails(p,c,r){
  const a=[],plan=p.plan||{},shared=p.shared||{};
+ if(p.ctx?.opsUsed.includes('!'))a.push('⚠ 팩토리얼 룬 소모: 다시 획득하기 전까지 사용 불가');
  if(p.hits)for(const h of p.hits){const en=c.enemies[h.index];const mods=h.resistanceFactor!==1?' ×'+Math.round(h.resistanceFactor*100)+'%':'';a.push(en.name+': 보정 전 '+Math.round(h.beforeResistance??h.damage)+mods+(h.cursePenalty?' −'+h.cursePenalty+' 저주':'')+' → 위력 '+h.damage+(h.blocked?' · 방어 흡수 '+h.blocked:'')+' → HP −'+h.hpLoss+(h.clearShield?' · 방어 파괴':'')+(h.reflect?' · 반사 '+h.reflect:''));}
  const shield=(p.shieldGain||0)+(p.zeroShield||0)+(plan.shield||0)+(shared.shield||0)+(p.squareShield||0);
  const draw=(plan.draw||0)+(shared.draw||0)+(p.isZeroMode?1:0),ap=(plan.ap||0)+(shared.ap||0)+(p.isZeroMode?1:0)+(p.isQED?1:0);
@@ -909,7 +910,7 @@ function onCombatVictory() {
     const unowned = candidates.filter((op) => !(op in r.operators));
     const chosen = unowned.length > 0 ? unowned[Math.floor(state.rng() * unowned.length)] : '*';
     opReward = chosen;
-    r.operators[chosen] = (r.operators[chosen] || 0) + 1;
+    r.operators[chosen] = chosen==='!'?1:(r.operators[chosen] || 0) + 1;
   }
 
   state.rewardData = {
@@ -1155,7 +1156,7 @@ function renderShop() {
     r.gold -= s.opSlot.price;
     s.opSlot.sold = true;
     const op = s.opSlot.op;
-    r.operators[op] = (r.operators[op] || 0) + 1;
+    r.operators[op] = op==='!'?1:(r.operators[op] || 0) + 1;
     sfx.clickOp();
     renderShop();
   });
@@ -1662,7 +1663,7 @@ function openGuideModal() {
       <button class="hud-btn" data-close-modal>닫기</button>
     </div>
     <div class="resonance-preview-list">
-      <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 0 · 손패 2장당 다음 턴 AP +1 (최대 +2, 카드 자체는 버림) · 숫자 1~5장 추가 비용 없음, 6~9장 +1, 10장 이상 +2 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
+      <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 0 · 손패 2장당 다음 턴 AP +1 (최대 +2, 카드 자체는 버림) · 숫자 1~5장 추가 비용 없음, 6~9장 +1, 10장 이상 +2 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 (팩토리얼은 사용 후 소멸, 재획득 필요) · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
       <div class="resonance-item">
         <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
         <div class="resonance-text">Q.E.D. 인장: 첫 턴 관통 +5, 보스 관통 +12, 그 외 즉사. 광역·저주 위력 감소 시 발동하지 않음.</div>

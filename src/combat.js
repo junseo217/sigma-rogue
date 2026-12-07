@@ -126,6 +126,8 @@ export function createCombatState(runState, encounterIds, rng, isEliteOrBoss = f
 
 export function resetOpCharges(runState) {
   const charges = { ...runState.operators };
+  // Factorial is a single-use rune, not a rechargeable operator.
+  if ('!' in charges) {if(charges['!']>0)charges['!']=1;else delete charges['!'];}
   if (runState.relics.includes('modulo_clock')) {
     if ('%' in charges && Number.isFinite(charges['%'])) charges['%'] += 1;
     else if ('*' in charges && Number.isFinite(charges['*'])) charges['*'] += 1;
@@ -282,6 +284,9 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
     }
   }
 
+  const spentFactorial=tokens.some(t=>t.type==='postfix'&&t.op==='!');
+  if(spentFactorial){delete combat.opCharges['!'];delete runState.operators['!'];}
+
   // Move used hand cards to discard
   const usedCardIds = new Set(tokens.filter((t) => t.type === 'num').map((t) => t.cardId));
   const kept = [];
@@ -297,6 +302,7 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
 
   const { ctx } = preview;
   const events = [];
+  if(spentFactorial)events.push('팩토리얼 룬 소멸 · 새로 획득하기 전까지 사용 불가');
   if(mode==='attack'&&!preview.isZeroMode)combat.nextAttack=0;
   applyEffectPlan(combat,preview.plan,rng,drawCards);
   combat.turnFormulaCount++;combat.turnMaxResult=Math.max(combat.turnMaxResult,ctx.value);combat.turnAddCount+=ctx.opsUsed.filter(o=>o==='+').length;

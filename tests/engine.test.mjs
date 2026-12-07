@@ -387,3 +387,17 @@ test('identity card accepts quotient 1-5 or zero but not plain positive addition
  assert.equal(previewFormula(c,run,[num(4,'a'),op('-'),num(4,'c')],'guard',0).plan.ap,1);
  assert.equal(previewFormula(c,run,[num(4,'a'),op('+'),num(2,'b')],'guard',0).plan.ap,0);
 });
+
+test('factorial is consumed across turns and battles only after successful cast',()=>{
+ const rng=createRng('FACTORIAL'),run=balanceRun(),c=createCombatState(run,['null_imp'],rng);
+ c.enemies[0].hp=1000;c.enemies[0].openingGuard=0;c.hand=[{uid:'a',value:4},{uid:'b',value:3}];
+ const tok=[num(4,'a'),{type:'postfix',op:'!'}];
+ assert.equal(previewFormula(c,run,tok,'attack',0).canCast,true);assert.equal(run.operators['!'],1);
+ c.ap=1;assert.equal(castFormula(c,run,tok,'attack',0,rng).ok,false);assert.equal(run.operators['!'],1);assert.equal(c.opCharges['!'],1);
+ c.ap=3;assert.equal(castFormula(c,run,[...tok,{type:'postfix',op:'!'}],'attack',0,rng).ok,false);assert.equal(run.operators['!'],1);
+ assert.equal(castFormula(c,run,tok,'attack',0,rng).ok,true);assert.equal(c.ap,1);assert.equal(run.operators['!'],undefined);assert.equal(c.opCharges['!'],undefined);
+ assert.equal(previewFormula(c,run,[num(3,'b'),{type:'postfix',op:'!'}],'attack',0).canCast,false);
+ c.enemies[0].intent={type:'attack',dmg:0};endPlayerTurn(c,run,rng);assert.equal(c.opCharges['!'],undefined);
+ assert.equal(createCombatState(run,['null_imp'],rng).opCharges['!'],undefined);
+ run.operators['!']=1;assert.equal(createCombatState(run,['null_imp'],rng).opCharges['!'],1);
+});

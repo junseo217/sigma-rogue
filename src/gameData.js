@@ -47,7 +47,7 @@ export const OPERATOR_INFO = {
   '%': { symbol: 'mod', name: '모듈로 룬', desc: '나머지 연산 (음수도 양의 나머지로 변환)' },
   '^': { symbol: '^', name: '거듭제곱 룬', desc: '지수 0~8, 1회당 AP +2' },
   'sqrt': { symbol: '√(', name: '제곱근 룬', desc: '완전제곱수의 제곱근 추출' },
-  '!': { symbol: '!', name: '팩토리얼 룬', desc: '0! ~ 7!, 1회당 AP +2' }
+  '!': { symbol: '!', name: '팩토리얼 룬', desc: '0! ~ 7!, AP +2. 사용 성공 시 영구 소모 (다시 획득 가능)' }
 };
 
 export const SPECIAL_CARDS_POOL = [
