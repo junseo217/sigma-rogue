@@ -125,3 +125,5 @@ export function applyEndTurnEffects(combat,run,events){
  if(run.relics.includes('patience_hourglass')){combat.nextAp++;events.push('절제의 모래시계: 다음 턴 AP +1');}
  if((run.equippedStrategies||[]).slice(0,3).includes('patient_training')){combat.nextAp++;events.push('도약의 준비: 다음 턴 AP +1');}
 }
+
+export function generateEnchantOffers(rng,count=3){const pool=Object.keys(CARD_EFFECTS),out=[];while(pool.length&&out.length<count)out.push(pool.splice(Math.floor(rng()*pool.length),1)[0]);return out;}

@@ -26,7 +26,7 @@ import {
   endPlayerTurn
 } from './combat.js';
 import { sfx } from './audio.js';
-import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant } from './effects.js';
+import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant, generateEnchantOffers } from './effects.js';
 import { formulaCost, highCardCost, OP_AP_COST, handSavingBonus } from './balance.js';
 import { enemyStatus, blockedOperator } from './enemyMechanics.js';
 import { LIMITS, canAdd, addOrReplace, MIN_DECK, removeRewardCard } from './inventory.js';
@@ -47,7 +47,7 @@ const state = {
   shopRemoveMode: false,
   restUpgradeMode: false,
   eventData: null,
-  modalOpen: false, startingCard:0, startingPassive:'', enemyAnimating:false, restEnchantUsed:false
+  modalOpen: false, startingCard:0, startingPassive:'', enemyAnimating:false, restEnchantUsed:false, restEnchantOffers:[], restEnchantSelected:null
 };
 
 const els = {
@@ -461,7 +461,7 @@ function enterMapNode(nodeId) {
     state.screen = 'shop';
     render();
   } else if (node.type === 'rest') {
-    state.restUpgradeMode = false;state.restEnchantUsed=false;
+    state.restUpgradeMode = false;state.restEnchantUsed=false;state.restEnchantOffers=generateEnchantOffers(state.rng);state.restEnchantSelected=null;
     state.screen = 'rest';
     render();
   } else if (node.type === 'event') {
@@ -933,7 +933,7 @@ function renderReward() {
       <div class="section-banner">
         <div>
           <h2>🏆 증명 완료 — 전투 보상</h2>
-          <p>골드 +${rw.goldReward}를 획득했습니다. 카드 1장을 획득하거나 건너뛰고, 별도로 덱에서 최대 1장을 무료 제거할 수 있습니다.</p>
+          <p>골드 +${rw.goldReward}를 획득했습니다. 카드 1장 획득 / 카드 1장 무료 제거 / 10골드 획득 중 하나를 선택하세요.</p>
         </div>
         <button id="btn-reward-continue" class="btn-primary">
           ${rw.isBoss ? `${state.run.floor + 1}층으로 이동 →` : '던전 지도로 돌아가기 →'}
@@ -974,13 +974,13 @@ function renderReward() {
           .join('')}
       </div>
 
-      <div class="resonance-item"><div class="resonance-text"><strong>덱 정리 (${state.run.deck.length}장)</strong> — ${rw.cardRemoved?'이번 전투의 카드 제거 완료':state.run.deck.length<=MIN_DECK?'최소 5장 유지':'원하는 카드 1장을 영구 제거 (무료, 획득 여부와 무관)'}</div><button id="btn-reward-remove" class="btn-secondary" ${rw.cardRemoved||state.run.deck.length<=MIN_DECK?'disabled':''}>${rw.cardRemoved?'제거 완료':'카드 제거'}</button></div>
+      <div class="resonance-item"><div class="resonance-text"><strong>덱 정리 (${state.run.deck.length}장)</strong> — ${rw.cardRemoved?'이번 전투의 카드 제거 완료':rw.cardPicked?'카드 보상 선택 완료':state.run.deck.length<=MIN_DECK?'최소 5장 유지':'새 카드 대신 기존 카드 1장을 영구 제거 (무료)'}</div><button id="btn-reward-remove" class="btn-secondary" ${rw.cardPicked||rw.cardRemoved||state.run.deck.length<=MIN_DECK?'disabled':''}>${rw.cardRemoved?'제거 완료':'카드 제거'}</button></div>
       ${rw.strategyChoices.length?`<h3>전략 패시브 · 1개 선택 (선택 생략 가능)</h3><div class="choices-grid">${rw.strategyChoices.map(id=>`<button class="choice-card" data-strategy="${id}" ${rw.strategyPicked?'disabled':''}><div class="choice-title">${STRATEGIES[id].name}</div><div class="choice-desc">${STRATEGIES[id].text}</div></button>`).join('')}</div>`:''}
       ${rw.strategyPicked?'<div class="result-sub">전략 패시브 획득 완료 · 지도에서 덱 메뉴로 장착 변경</div>':''}
       ${
         !rw.cardPicked
           ? `<button id="btn-skip-card" class="btn-secondary" style="align-self:flex-start">카드 선택 건너뛰기 (+10 골드)</button>`
-          : `<div class="resonance-text" style="color:var(--emerald)">✓ 보상을 수령했습니다. 계속 버튼을 눌러 진행하세요.</div>`
+          : `<div class="resonance-text" style="color:var(--emerald)">✓ 카드 보상 선택 완료. 계속 버튼을 눌러 진행하세요.</div>`
       }
     </section>
   `;
@@ -990,15 +990,13 @@ function renderReward() {
       const idx = Number(btn.dataset.rewardCard);
       const card = rw.cardChoices[idx];
       if (!card || rw.cardPicked) return;
-      const replacing=!canAdd(state.run.deck,'deck');
-      if(replacing&&rw.cardRemoved){showToast('이번 전투의 제거 기회를 이미 사용했습니다.','warn');return;}
-      acquire('deck',{...card,uid:'rew-'+Date.now()+'-'+idx},()=>{rw.cardPicked=true;if(replacing)rw.cardRemoved=true;sfx.clickCard();showToast('카드 획득','good');updateHud();renderReward();});
+      acquire('deck',{...card,uid:'rew-'+Date.now()+'-'+idx},()=>{rw.cardPicked=true;sfx.clickCard();showToast('카드 획득','good');updateHud();renderReward();});
     });
   });
 
   document.getElementById('btn-reward-remove').onclick=()=>{
-    if(rw.cardRemoved||state.run.deck.length<=MIN_DECK)return;
-    openModal(`<div class="modal-header"><h3>덱에서 영구 제거할 카드 선택</h3><button class="hud-btn" data-close-modal>취소</button></div><p>최대 1장, 무료. 최소 5장 유지.</p><div class="deck-grid">${state.run.deck.map((card,index)=>`<button class="choice-card" data-free-remove="${index}"><div class="deck-mini-val">${card.value}</div><div class="choice-desc">${card.tag} · ${cardDescription(card)}</div></button>`).join('')}</div>`);
+    if(rw.cardPicked||rw.cardRemoved||state.run.deck.length<=MIN_DECK)return;
+    openModal(`<div class="modal-header"><h3>덱에서 영구 제거할 카드 선택</h3><button class="hud-btn" data-close-modal>취소</button></div><p>새 카드와 건너뛰기 골드 대신 카드 1장을 무료 제거합니다. 최소 5장 유지.</p><div class="deck-grid">${state.run.deck.map((card,index)=>`<button class="choice-card" data-free-remove="${index}"><div class="deck-mini-val">${card.value}</div><div class="choice-desc">${card.tag} · ${cardDescription(card)}</div></button>`).join('')}</div>`);
     els.modalCard.querySelectorAll('[data-free-remove]').forEach(btn=>btn.onclick=()=>{const removed=removeRewardCard(state.run.deck,rw,Number(btn.dataset.freeRemove));if(!removed)return;closeModal();showToast(removed.value+' · '+removed.tag+' 제거','good');updateHud();renderReward();});
   };
   document.getElementById('btn-claim-relic')?.addEventListener('click',()=>{if(!rw.relicPicked)acquire('relics',rw.relic.id,()=>{rw.relicPicked=true;updateHud();renderReward();});});
@@ -1006,6 +1004,7 @@ function renderReward() {
   const skipBtn = document.getElementById('btn-skip-card');
   if (skipBtn) {
     skipBtn.addEventListener('click', () => {
+      if(rw.cardPicked)return;
       state.run.gold += 10;
       rw.cardPicked = true;
       showToast('보상 카드를 건너뛰고 +10 골드를 얻었습니다.', 'info');
@@ -1196,9 +1195,14 @@ function renderRest() {
   if(typeof state.restUpgradeMode==='string'){
     const action=state.restUpgradeMode;
     const label={enchant:'인챈트',enhance:'효과 강화',cleanse:'저주 제거'}[action];
-    els.root.innerHTML=`<section class="panel-center"><h2>${label} · 보유 골드 ${r.gold}</h2>${action==='enchant'?`<label>부여할 효과 <select id="enchant-effect" class="enchant-select">${Object.entries(CARD_EFFECTS).map(([id,e])=>`<option value="${id}">${e.name} — ${e.text} +${e.amount}</option>`).join('')}</select></label>`:''}<div class="deck-grid">${r.deck.map((c,i)=>{const cost=enchantCost(c,action);return `<button class="choice-card" data-enchant="${i}" ${cost===null||r.gold<cost?'disabled':''}><div class="deck-mini-val">${c.value}</div><div class="choice-desc">${c.tag} · ${cardDescription(c)} · ${cost===null?'불가':cost+' 골드'}</div></button>`}).join('')}</div><button id="back-rest" class="btn-secondary">뒤로</button></section>`;
+    const needsEffect=action==='enchant';
+    const selected=state.restEnchantSelected;
+    els.root.innerHTML=`<section class="panel-center"><h2>${label} · 보유 골드 ${r.gold}</h2>
+    ${needsEffect?`<p>이번 제단에서 제공하는 효과 3개 중 1개를 선택하세요. 뒤로 가도 후보는 바뀌지 않습니다.</p><div class="choices-grid">${state.restEnchantOffers.map(id=>`<button class="choice-card" data-enchant-offer="${id}" aria-pressed="${id===selected}" style="${id===selected?'border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)':''}"><div class="choice-title">${id===selected?'✓ ':''}${CARD_EFFECTS[id].name}</div><div class="choice-desc">${cardDescription({effect:id})}</div></button>`).join('')}</div><p>${selected?'효과를 부여할 카드를 선택하세요.':'먼저 인챈트 효과를 선택하세요.'}</p>`:''}
+    <div class="deck-grid">${r.deck.map((c,i)=>{const cost=enchantCost(c,action);return `<button class="choice-card" data-enchant="${i}" ${cost===null||r.gold<cost||needsEffect&&!selected||state.restEnchantUsed?'disabled':''}><div class="deck-mini-val">${c.value}</div><div class="choice-desc">${c.tag} · ${cardDescription(c)} · ${cost===null?'불가':cost+' 골드'}</div></button>`}).join('')}</div><button id="back-rest" class="btn-secondary">뒤로</button></section>`;
     document.getElementById('back-rest').onclick=()=>{state.restUpgradeMode=false;renderRest();};
-    els.root.querySelectorAll('[data-enchant]').forEach(btn=>btn.onclick=()=>{const card=r.deck[Number(btn.dataset.enchant)],cost=enchantCost(card,action);if(cost===null||r.gold<cost||!applyEnchant(card,action,document.getElementById('enchant-effect')?.value))return;r.gold-=cost;state.restUpgradeMode=false;state.restEnchantUsed=true;showToast(label+' 완료 · '+cost+' 골드','good');updateHud();renderRest();});return;
+    els.root.querySelectorAll('[data-enchant-offer]').forEach(btn=>btn.onclick=()=>{const id=btn.dataset.enchantOffer;if(!state.restEnchantOffers.includes(id)||state.restEnchantUsed)return;state.restEnchantSelected=id;renderRest();});
+    els.root.querySelectorAll('[data-enchant]').forEach(btn=>btn.onclick=()=>{if(state.restEnchantUsed||needsEffect&&!state.restEnchantOffers.includes(state.restEnchantSelected))return;const card=r.deck[Number(btn.dataset.enchant)];if(!card)return;const cost=enchantCost(card,action);if(cost===null||r.gold<cost||!applyEnchant(card,action,needsEffect?state.restEnchantSelected:undefined))return;r.gold-=cost;state.restUpgradeMode=false;state.restEnchantUsed=true;showToast(label+' 완료 · '+cost+' 골드','good');updateHud();renderRest();});return;
   }
   if (state.restUpgradeMode) {
     els.root.innerHTML = `
@@ -1267,7 +1271,7 @@ function renderRest() {
           <div class="choice-desc">덱의 숫자 카드 1장을 선택해 값 +1 및 유연(±1) 특성을 부여합니다.</div>
         </button>
 
-        <button class="choice-card" id="btn-rest-enchant" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">인챈트</div><div class="choice-desc">효과 없는 카드에 효과 부여 (15 + 숫자 절댓값 × 4 골드)</div></button>
+        <button class="choice-card" id="btn-rest-enchant" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">인챈트</div><div class="choice-desc">무작위 효과 3종 중 1종 선택 후 카드에 부여 (15 + 숫자 절댓값 × 4 골드)</div></button>
         <button class="choice-card" id="btn-rest-enhance" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">효과 강화</div><div class="choice-desc">기존 효과 1회 강화 (20 + 숫자 절댓값 × 3 골드)</div></button>
         <button class="choice-card" id="btn-rest-cleanse" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">저주 제거</div><div class="choice-desc">해주 가능한 저주만 제거, 좋은 효과 유지 (25 + 숫자 절댓값 × 3 골드)</div></button>
         <button class="choice-card" id="btn-rest-op">

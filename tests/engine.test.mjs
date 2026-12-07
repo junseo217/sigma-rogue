@@ -420,9 +420,18 @@ test('parity reflection, preannounced evasion and AP drain agree with pure previ
  q=previewFormula(c,run,[num(4,'a')],'attack',0);assert.equal(q.hits[0].apDrain,1);assert.equal(c.ap,3);castFormula(c,run,[num(4,'a')],'attack',0,rng);assert.equal(c.ap,2);assert.equal(en.drainUsed,true);assert.equal(previewFormula(c,run,[num(4,'b')],'attack',0).hits[0].apDrain,0);assert.equal(previewFormula(c,run,[num(3,'c')],'attack',0).hpLoss,4);
  c.ap=0;en.drainUsed=false;castFormula(c,run,[num(4,'b')],'attack',0,rng);assert.equal(c.ap,0);
 });
-test('one free reward removal, independent of card choice, minimum five',()=>{
- const deck=Array.from({length:6},(_,i)=>({uid:'d'+i,value:i})),reward={cardPicked:true,cardRemoved:false};
- assert.equal(removeRewardCard(deck,reward,0).uid,'d0');assert.equal(deck.length,5);assert.equal(removeRewardCard(deck,reward,0),null);
+test('reward removal is exclusive with acquisition or gold skip, minimum five',()=>{
+ const deck=Array.from({length:6},(_,i)=>({uid:'d'+i,value:i}));
+ assert.equal(removeRewardCard(deck,{cardPicked:true},0),null);
+ assert.equal(deck.length,6);
+ const reward={cardPicked:false,cardRemoved:false};
+ assert.equal(removeRewardCard(deck,reward,0).uid,'d0');assert.equal(deck.length,5);assert.equal(reward.cardPicked,true);assert.equal(reward.cardRemoved,true);
  deck.push({uid:'new',value:1});assert.equal(removeRewardCard(deck,reward,0),null);
  assert.equal(removeRewardCard(deck,{cardPicked:false},0).uid,'d1');assert.equal(removeRewardCard(deck,{cardPicked:false},0),null);
+});
+import {generateEnchantOffers,CARD_EFFECTS} from '../src/effects.js';
+test('enchant offers contain three distinct valid effects and are seed reproducible',()=>{
+ const a=createRng('ENCHANT'),b=createRng('ENCHANT'),seen=new Set();
+ for(let k=0;k<50;k++){const offers=generateEnchantOffers(a);assert.equal(offers.length,3);assert.equal(new Set(offers).size,3);assert.equal(offers.join(','),generateEnchantOffers(b).join(','));for(const id of offers){assert.ok(CARD_EFFECTS[id]);seen.add(id);}}
+ assert.ok(seen.size>3);
 });
