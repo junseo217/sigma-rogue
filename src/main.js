@@ -275,13 +275,14 @@ function renderTitle() {
             <strong>Q.E.D.</strong>와 수학 공명으로 던전의 세 층을 돌파하세요.
           </p>
         </div>
+        <div class="title-emblem" aria-hidden="true"></div>
       </header>
       <div class="title-hero">
         <h2 class="title-panel-heading">탐험 준비</h2>
         <div class="class-grid">
           ${PLAYER_CLASSES.map((c) => `
-            <button class="class-card ${state.selectedClassId === c.id ? 'selected' : ''}" data-class-id="${c.id}">
-              <div class="class-title"><span>${c.icon}</span><span>${c.name}</span></div>
+            <button class="class-card ${state.selectedClassId === c.id ? 'selected' : ''}" data-class-id="${c.id}" aria-pressed="${state.selectedClassId === c.id}">
+              <div class="class-title"><span class="class-icon">${c.icon}</span><span>${c.name}</span></div>
               <div class="class-desc">${c.desc}</div>
               <div class="class-meta">${c.meta}</div>
             </button>
@@ -314,8 +315,7 @@ function renderTitle() {
 
       <aside class="title-showcase">
         <div class="showcase-header">
-          <span>핵심 수학 공명 시스템</span>
-          <span>Q.E.D. Engine</span>
+          <h2>수학 공명</h2>
         </div>
         <div class="resonance-preview-list">
           <div class="resonance-item">
@@ -433,6 +433,7 @@ function renderMap() {
                       <button
                         class="map-node ${cls} ${isCurr ? 'current' : ''}"
                         data-node-id="${node.id}"
+                        data-node-type="${node.type}"
                         ${isAvail ? '' : 'disabled'}
                       >
                         <span class="map-node-icon">${meta.icon}</span>
@@ -487,7 +488,7 @@ function drawMapEdges() {
 
         lines.push(
           `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${
-            active ? 'rgba(56, 189, 248, 0.7)' : 'rgba(148, 163, 184, 0.22)'
+            active ? '#27656b' : '#80644980'
           }" stroke-width="${active ? 3 : 2}" stroke-dasharray="${active ? 'none' : '5 5'}" />`
         );
       }

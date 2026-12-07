@@ -1541,8 +1541,9 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid
 
 .bg-glow {
   background:
-    radial-gradient(ellipse at 50% 0%, #406c9152, transparent 70%),
-    repeating-linear-gradient(0deg, transparent 0 31px, #100b071a 31px 33px);
+    radial-gradient(ellipse at 12% 0%, #37596869, transparent 65%),
+    radial-gradient(ellipse at 100% 45%, #51334b50, transparent 60%),
+    repeating-linear-gradient(135deg, transparent 0 7px, #86a5c009 7px 8px);
 }
 
 .title-screen {
@@ -1554,8 +1555,42 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid
 
 .title-banner {
   grid-column: 1 / -1;
-  padding: clamp(22px, 4vw, 44px);
-  background: var(--bg-panel);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(145px, 30%);
+  align-items: center;
+  gap: 18px;
+  padding: clamp(16px, 2.4vw, 29px);
+}
+
+.title-emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: min(100%, 188px);
+  justify-self: center;
+  background:
+    radial-gradient(circle, transparent 50%, #d2b37280 51% 52%, transparent 53%),
+    radial-gradient(circle, #4c6c7633 0 63%, transparent 64%),
+    radial-gradient(circle, #214d63, transparent 71%);
+}
+
+.title-emblem::before {
+  content: "";
+  position: absolute;
+  inset: 15%;
+  border: 1px solid #b0986680;
+  transform: rotate(45deg);
+  box-shadow: inset 0 0 0 5px #14242c99, 0 0 0 4px #79a1b41a;
+}
+
+.title-emblem::after {
+  content: "";
+  width: 56%;
+  aspect-ratio: 1;
+  background: url("assets/dark-ages/seal-gem.png") center / contain no-repeat;
+  filter: drop-shadow(0 6px 0 #101a24) drop-shadow(0 0 14px #cb8571a0);
+  image-rendering: pixelated;
 }
 
 .title-genre {
@@ -1577,13 +1612,14 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid
   text-shadow: 3px 4px 0 #21150f;
 }
 
-.title-sub { margin-top: 18px; }
+.title-sub { margin-top: 12px; }
 .title-panel-heading,
 .starter-picks h3 { margin: 0; color: var(--amber); }
 .title-panel-heading { font-size: 1.1rem; }
 
 .starter-picks p { margin: 0; }
 .showcase-header { color: var(--amber); gap: 10px; }
+.showcase-header h2 { margin: 0; font-size: 1.1rem; }
 
 .title-hero, .title-showcase, .section-banner, .panel-center, .modal-card,
 .forge-panel {
@@ -1620,8 +1656,9 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid
 .enemies-stage {
   border: 2px solid var(--border-subtle);
   background:
-    linear-gradient(180deg, transparent 69%, #141b20 69% 71%, #202721 71%),
-    repeating-linear-gradient(90deg, #2e322a 0 46px, #292e27 46px 48px);
+    radial-gradient(ellipse at 50% 0%, #59768b4d, transparent 70%),
+    linear-gradient(180deg, transparent 72%, #9b7f4f41 72% 73%, #10202cbb 73%),
+    repeating-linear-gradient(90deg, #263039 0 60px, #1d272e 60px 62px);
 }
 
 .enemies-stage::before { content: none; }
@@ -1735,6 +1772,41 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid
   image-rendering: pixelated;
 }
 
+.title-banner {
+  border-image-slice: 24;
+  background:
+    radial-gradient(ellipse at 83% 42%, #34546590, transparent 54%),
+    repeating-linear-gradient(45deg, #a5beda08 0 1px, transparent 1px 5px),
+    linear-gradient(115deg, #27352e, #142534 73%, #222a36);
+}
+
+.title-hero {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 5px, #b9a88708 5px 6px),
+    linear-gradient(145deg, #313b34, #202b2c 70%);
+}
+
+.title-showcase {
+  background: linear-gradient(150deg, #2d3845, #222d35 65%, #1b2930);
+}
+
+.title-showcase .resonance-item {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: start;
+  background: #0e192365;
+  border-color: #afc9dc2b;
+}
+
+.title-showcase .records-strip { margin-top: auto; }
+.title-showcase .record-box {
+  background: linear-gradient(#364951, #27383e);
+  border-top: 2px solid #799994;
+}
+
+.title-showcase .record-box:nth-child(2) { border-color: #aa8fbb; }
+.title-showcase .record-box:nth-child(3) { border-color: #cc9c70; }
+
 :is(.title-hero, .title-showcase, .section-banner, .forge-panel, .enemies-stage) {
   border: 8px solid transparent;
   border-image: url("assets/dark-ages/recessed-frame.png") 8 / 8px stretch;
@@ -1744,22 +1816,83 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid
 
 .map-board {
   border: 8px solid transparent;
-  border-image: url("assets/dark-ages/parchment.png") 8 fill / 8px stretch;
-  background: transparent;
+  border-image: url("assets/dark-ages/parchment.png") 8 / 8px stretch;
+  background:
+    repeating-linear-gradient(0deg, #69422522 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, #69422522 0 1px, transparent 1px 32px),
+    radial-gradient(ellipse at 45% 35%, #f7e3b5, #d4ae78);
   box-shadow: 4px 5px 0 #080c10;
   image-rendering: pixelated;
 }
 
+.map-node {
+  --route-color: #593f2c;
+  --route-tint: #d6b482;
+  background: linear-gradient(155deg, #f6e7c9, var(--route-tint));
+  box-shadow: inset 0 -3px var(--route-color);
+}
+
+.map-node[data-node-type="elite"] { --route-color: #755058; --route-tint: #d4a1a4; }
+.map-node[data-node-type="event"] { --route-color: #675478; --route-tint: #c3abd1; }
+.map-node[data-node-type="shop"] { --route-color: #3f6450; --route-tint: #bbd3af; }
+.map-node[data-node-type="rest"] { --route-color: #466274; --route-tint: #a9c3ce; }
+.map-node[data-node-type="boss"] { --route-color: #873e3e; --route-tint: #dcaa8b; }
+.map-node.locked { opacity: .62; }
+
+.map-node.available {
+  background: linear-gradient(155deg, #fff1c5, var(--route-tint));
+  border-color: var(--route-color);
+  box-shadow: inset 0 -4px var(--route-color), 0 0 0 2px #ffffd990, 3px 4px 0 #654a3970;
+}
+
+.map-node.current {
+  border-color: #355f68;
+  background: linear-gradient(155deg, #e3efde, #94bbc1);
+  box-shadow: inset 0 -4px #355f68;
+  opacity: 1;
+}
+
+.section-banner {
+  background: linear-gradient(115deg, #3a4639, #213444 75%);
+}
+
 .starter-choice {
   border: 6px solid transparent;
-  border-image: url("assets/dark-ages/parchment.png") 8 fill / 6px stretch;
-  background: transparent;
+  border-image: url("assets/dark-ages/parchment.png") 8 / 6px stretch;
+  --card-light: #f5e8bf;
+  --card-tint: #dfc786;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 3px, #7051290d 3px 4px),
+    linear-gradient(150deg, var(--card-light), var(--card-tint));
   box-shadow: 3px 4px 0 #0a0e12;
   image-rendering: pixelated;
 }
 
+:is(.starter-choice[data-starter-picker="card"], .starter-option-grid [data-starter-option]) {
+  --card-light: #f9edcb;
+  --card-tint: #d9bd7e;
+}
+
+:is(.starter-choice[data-starter-picker="passive"], .starter-choice[data-starter-option^="relic:"]) {
+  --card-light: #e5ede0;
+  --card-tint: #a8c3bd;
+}
+
+.starter-choice[data-starter-option^="strategy:"] {
+  --card-light: #eee5f1;
+  --card-tint: #c3a8cf;
+}
+
+.starter-card-type {
+  padding: 3px 7px;
+  background: #35251517;
+  border-bottom: 1px solid #35251545;
+  color: #332517;
+}
+
+.starter-choice strong { color: #30241d; }
+
 .starter-choice:hover, .starter-choice[aria-pressed="true"] {
-  background: transparent;
   outline: 2px solid #dcc47c;
   outline-offset: 2px;
   box-shadow: 3px 4px 0 #0a0e12;
@@ -1869,6 +2002,44 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:2px solid
   image-rendering: pixelated;
 }
 
+.class-card {
+  --class-highlight: #e7b584;
+  --class-surface: #4b3930;
+  text-align: left;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 4px, #fff1cf09 4px 5px),
+    linear-gradient(154deg, var(--class-surface), #222b2d 86%);
+}
+
+.class-card[data-class-id="prime_seeker"] {
+  --class-highlight: #dfbfef;
+  --class-surface: #4c3c59;
+}
+
+.class-card[data-class-id="geo_architect"] {
+  --class-highlight: #a9d2cb;
+  --class-surface: #304f50;
+}
+
+.class-card:is(:hover, .selected) {
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--class-highlight) 16%, transparent), transparent 65%),
+    linear-gradient(154deg, var(--class-surface), #222b2d 86%);
+}
+
+.class-icon {
+  flex: 0 0 27px;
+  display: grid;
+  place-items: center;
+  min-height: 27px;
+  background: #151c24aa;
+  color: var(--class-highlight);
+  border: 1px solid var(--class-highlight);
+}
+
+.class-card .class-meta { color: var(--class-highlight); }
+.class-card.selected .class-icon { color: #242025; background: var(--class-highlight); }
+
 .class-card.selected,
 :is(.choice-card.selected, .choice-card[aria-pressed="true"], .door-card.picked) {
   border-image-source: url("assets/dark-ages/button-gold.png");
@@ -1892,8 +2063,33 @@ input, select { font-family: var(--font-sans); }
 .title-heading { font-size: clamp(1.5rem, 4vw, 3rem); line-height: 1.2; }
 .title-heading .sigma { font-size: clamp(2.25rem, 6vw, 4.5rem); }
 
+.forge-panel {
+  background:
+    repeating-linear-gradient(135deg, transparent 0 5px, #bfa18a0c 5px 6px),
+    linear-gradient(140deg, #39352e, #232e35 64%);
+}
+
+.expression-box, .result-preview-box {
+  background: linear-gradient(150deg, #172631, #131e27);
+  border-color: #607989;
+}
+
+.result-preview-box { border-left: 3px solid #9fbfac; }
+.result-preview-box.valid-qed { border-left-color: #ebc778; }
+.result-preview-box.invalid { border-left-color: var(--rose); }
+
+.deck-workbench {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 23px, #070d1240 23px 24px),
+    linear-gradient(155deg, #344541, #202c33);
+  border: 1px solid #63766d;
+  padding: 7px clamp(7px, 1.5vw, 16px) 0;
+}
+
 @media (max-width: 600px) {
   .class-grid { grid-template-columns: 1fr; }
-  .title-banner { padding: 12px; }
+  .title-banner { grid-template-columns: 1fr; padding: 12px; }
+  .title-emblem { display: none; }
+  .title-showcase .resonance-item { grid-template-columns: 1fr; gap: 5px; }
   .starter-choice { padding: 7px; }
 }
