@@ -25,3 +25,12 @@ python -m http.server 4173 --directory .
 ```bash
 node --test tests/engine.test.mjs
 ```
+
+## Vercel 배포
+
+빌드 없는 정적 사이트라 설정 없이 배포됩니다 (`vercel.json`에서 프레임워크·빌드 명령을 비워 둠).
+
+1. [vercel.com/new](https://vercel.com/new)에서 이 GitHub 저장소를 Import
+2. Framework Preset: `Other` 그대로, Build/Output 설정은 비워 둔 채 Deploy
+
+CLI로는 저장소 루트에서 `npx vercel --prod`.
