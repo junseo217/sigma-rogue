@@ -206,13 +206,69 @@ function render() {
 }
 
 // ==================== TITLE SCREEN ====================
+function starterPassiveOptions() {
+  const classRelic = PLAYER_CLASSES.find(c => c.id === state.selectedClassId).startRelic;
+  return [
+    ...Object.values(RELICS).filter(r => r.id !== classRelic).map(r => ({
+      id: `relic:${r.id}`, title: r.name, description: r.desc, type: '유물', mark: '◆'
+    })),
+    ...Object.entries(STRATEGIES).map(([id, strategy]) => ({
+      id: `strategy:${id}`, title: strategy.name, description: strategy.text, type: '전략', mark: '✦'
+    }))
+  ];
+}
+
+function starterCardFace({ title, description, type, mark }) {
+  return `
+    <span class="starter-card-type">${type}</span>
+    <span class="starter-card-mark" aria-hidden="true">${mark}</span>
+    <strong>${title}</strong>
+    <span class="starter-card-effect">${description}</span>
+  `;
+}
+
+function openStarterPicker(kind, options, selected) {
+  const isNumberCard = kind === 'card';
+  const title = isNumberCard ? '추가 숫자 카드 선택' : '추가 패시브 선택';
+  openModal(`
+    <div class="modal-header"><h3>${title}</h3><button class="hud-btn" data-close-modal>닫기</button></div>
+    <div class="starter-option-grid">
+      ${options.map(option => `
+        <button type="button" class="starter-choice" data-starter-option="${option.id}" aria-pressed="${option.id === selected}">
+          ${starterCardFace(option)}
+          <span class="starter-card-action">${option.id === selected ? '✓ 선택됨' : '선택'}</span>
+        </button>
+      `).join('')}
+    </div>
+  `);
+  els.modalCard.querySelector('[aria-pressed="true"]')?.focus();
+  els.modalCard.querySelectorAll('[data-starter-option]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (isNumberCard) state.startingCard = Number(button.dataset.starterOption);
+      else state.startingPassive = button.dataset.starterOption;
+      sfx.clickCard();
+      closeModal();
+      renderTitle();
+      els.root.querySelector(`[data-starter-picker="${kind}"]`).focus();
+    });
+  });
+}
+
 function renderTitle() {
   const rec = loadRecords();
+  const cards = START_CARDS.map((card, id) => ({
+    id, title: card.tag, description: cardDescription(card), type: '숫자 카드', mark: card.value
+  }));
+  const passives = starterPassiveOptions();
+  const passive = passives.find(option => option.id === state.startingPassive)
+    ?? passives.find(option => option.id === 'relic:additive_shield')
+    ?? passives[0];
+  state.startingPassive = passive.id;
   els.root.innerHTML = `
     <section class="title-screen">
-      <header class="village-banner">
-        <div class="village-banner-copy">
-          <p class="village-genre">수학 덱 빌딩 로그라이크</p>
+      <header class="title-banner">
+        <div>
+          <p class="title-genre">수학 덱 빌딩 로그라이크</p>
           <h1 class="title-heading"><span class="sigma">Σ-ROGUE</span><br/>증명의 던전</h1>
           <p class="title-sub">
             숫자 카드와 연산자 룬으로 수식을 만들고,
@@ -232,7 +288,20 @@ function renderTitle() {
           `).join('')}
         </div>
 
-        <div class="starter-picks"><h3>시작 보너스 선택</h3><label>추가 카드 1장<select id="starter-card" class="enchant-select">${START_CARDS.map((c,i)=>`<option value="${i}" ${i===state.startingCard?'selected':''}>${c.value} · ${c.tag} — ${cardDescription(c)}</option>`).join('')}</select></label><label>추가 패시브 1개 (유물 또는 전략)<select id="starter-passive" class="enchant-select">${Object.values(RELICS).filter(r=>r.id!==PLAYER_CLASSES.find(c=>c.id===state.selectedClassId).startRelic).map(r=>`<option value="relic:${r.id}" ${(state.startingPassive||'relic:additive_shield')==='relic:'+r.id?'selected':''}>${r.name} — ${r.desc}</option>`).join('')}${Object.entries(STRATEGIES).map(([id,p])=>`<option value="strategy:${id}" ${state.startingPassive==='strategy:'+id?'selected':''}>전략 · ${p.name} — ${p.text}</option>`).join('')}</select></label><p class="result-sub">선택 카드는 첫 전투 시작 손패에 포함됩니다. 클래스 기본 유물도 유지.</p></div>
+        <section class="starter-picks" aria-labelledby="starter-heading">
+          <h3 id="starter-heading">시작 보너스 선택</h3>
+          <div class="starter-preview-grid">
+            <button type="button" class="starter-choice" data-starter-picker="card" aria-haspopup="dialog">
+              ${starterCardFace(cards[state.startingCard])}
+              <span class="starter-card-action">숫자 카드 바꾸기</span>
+            </button>
+            <button type="button" class="starter-choice" data-starter-picker="passive" aria-haspopup="dialog">
+              ${starterCardFace(passive)}
+              <span class="starter-card-action">패시브 바꾸기</span>
+            </button>
+          </div>
+          <p class="result-sub">선택한 숫자 카드는 첫 전투의 시작 손패에 들어갑니다.</p>
+        </section>
         <div class="title-actions">
           <button id="btn-start-run" class="btn-primary">던전 탐험 시작</button>
           <div class="seed-input-wrap">
@@ -306,10 +375,13 @@ function renderTitle() {
     state.seedInput = e.target.value;
   });
 
-  document.getElementById('starter-card').onchange=e=>state.startingCard=Number(e.target.value);
-  document.getElementById('starter-passive').onchange=e=>state.startingPassive=e.target.value;
+  els.root.querySelector('[data-starter-picker="card"]').addEventListener('click', () => {
+    openStarterPicker('card', cards, state.startingCard);
+  });
+  els.root.querySelector('[data-starter-picker="passive"]').addEventListener('click', () => {
+    openStarterPicker('passive', passives, state.startingPassive);
+  });
   document.getElementById('btn-start-run').addEventListener('click', () => {
-    state.startingCard=Number(document.getElementById('starter-card').value);state.startingPassive=document.getElementById('starter-passive').value;
     sfx.qed();
     startNewRun();
   });
