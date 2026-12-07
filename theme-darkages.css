@@ -1,0 +1,772 @@
+/* =====================================================================
+   Dark Ages theme — pixel-art UI skin layered over styles.css.
+   UI art: "Dark Ages UI" by Hypnobius (https://hypnobius.itch.io/), sliced
+   into assets/ui/. Font: Galmuri by Lee Minseo (SIL OFL 1.1).
+   ===================================================================== */
+
+@font-face {
+  font-family: "Galmuri11";
+  src: url("assets/fonts/Galmuri11.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Galmuri11";
+  src: url("assets/fonts/Galmuri11-Bold.woff2") format("woff2");
+  font-weight: 700 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "GalmuriMono11";
+  src: url("assets/fonts/GalmuriMono11.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  /* palette (from the asset pack) */
+  --da-honey: #dcc47c;
+  --da-gold-hi: #fbd693;
+  --da-gold: #c99c61;
+  --da-bronze: #a37e37;
+  --da-umber: #6c451f;
+  --da-tan: #9f8873;
+  --da-stone: #706255;
+  --da-charcoal: #2e322a;
+  --da-ink: #161d1d;
+  --da-blue: #406c91;
+  --da-navy: #15202f;
+  --da-crimson: #8e2b2b;
+  --da-parch-ink: #3b2a17;
+
+  --bg-deep: #0d0c0a;
+  --bg-panel: #161d1d;
+  --bg-elevated: #22261f;
+  --bg-card: #1b1f1a;
+  --border-subtle: rgba(159, 136, 115, 0.28);
+  --border-glow: rgba(220, 196, 124, 0.55);
+
+  --text-main: #efe3c4;
+  --text-muted: #b9a68d;
+  --text-dim: #85745f;
+
+  --cyan: #8fb4d6;
+  --cyan-soft: rgba(64, 108, 145, 0.28);
+  --amber: #dcc47c;
+  --amber-soft: rgba(220, 196, 124, 0.14);
+  --violet: #c4a3e0;
+  --violet-soft: rgba(126, 96, 160, 0.24);
+  --emerald: #a3c47a;
+  --emerald-soft: rgba(110, 150, 70, 0.2);
+  --rose: #e07a63;
+  --rose-soft: rgba(142, 43, 43, 0.3);
+
+  --font-pixel: "Galmuri11", "Pretendard", "Noto Sans KR", system-ui, sans-serif;
+  --font-mono: "GalmuriMono11", "Galmuri11", Consolas, monospace;
+
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --shadow-lg: 0 14px 34px rgba(0, 0, 0, 0.65);
+}
+
+html, body {
+  background: var(--bg-deep);
+}
+
+::selection { background: var(--da-bronze); color: #fff7dc; }
+
+:focus-visible {
+  outline: 2px solid var(--da-honey);
+  outline-offset: 2px;
+}
+
+/* ---------- backdrop: torch-lit stone ---------- */
+.bg-grid {
+  background-image:
+    linear-gradient(to bottom, rgba(159, 136, 115, 0.06) 2px, transparent 2px),
+    linear-gradient(to right, rgba(159, 136, 115, 0.045) 2px, transparent 2px),
+    linear-gradient(to right, rgba(159, 136, 115, 0.045) 2px, transparent 2px);
+  background-size: 96px 48px, 96px 96px, 96px 96px;
+  background-position: 0 0, 0 0, 48px 48px;
+}
+
+.bg-glow {
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -8%, rgba(220, 196, 124, 0.14), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 50% 110%, rgba(64, 108, 145, 0.14), transparent 70%),
+    radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.7) 100%);
+}
+
+/* ---------- pixel art helpers ---------- */
+.top-hud .brand-mini, .stat-pill, .hud-btn, .relic-chip, .title-eyebrow, .class-card,
+.btn-primary, .btn-secondary, .seed-input-wrap, .title-showcase, .section-banner, .map-board,
+.map-node, .enemy-card, .enemy-svg-box, .forge-panel, .mode-btn, .btn-cast, .operator-bar,
+.op-btn, .pile-badge, .btn-end-turn, .num-card, .panel-center, .choice-card, .door-card,
+.modal-card, .deck-mini-card, .toast, .btn-primary::before {
+  image-rendering: pixelated;
+}
+
+/* typography: pixel face for labels, headings and numbers */
+.brand-mini, .stat-pill, .hud-btn, .title-eyebrow, .title-heading, .class-title, .class-meta,
+.btn-primary, .btn-secondary, .showcase-header, .resonance-badge, .record-val,
+.section-banner h2, .map-col-label, .map-node-name, .enemy-name, .enemy-intent, .enemy-hp-number,
+.status-chip, .mode-btn, .player-shield-pill, .ap-pill, .btn-cast, .op-btn, .pile-badge,
+.btn-end-turn, .card-value, .card-tag, .card-hotkey, .choice-title, .price-tag, .modal-header h3,
+.deck-mini-val, .enemy-turn-overlay strong, .panel-center h2, .panel-center h3, .starter-picks h3,
+.token-chip, .result-main, .badge-mini, .enemy-shield-tag, .tweak-mini-btn, .door-card {
+  font-family: var(--font-pixel);
+  letter-spacing: 0;
+}
+
+h1, h2, h3 { color: var(--da-honey); }
+
+/* ---------- HUD ---------- */
+.top-hud {
+  background: linear-gradient(180deg, #1d1b16 0%, #121110 100%);
+  backdrop-filter: none;
+  border-bottom: 2px solid var(--da-umber);
+  box-shadow: 0 2px 0 var(--da-bronze), 0 8px 18px rgba(0, 0, 0, 0.6);
+}
+
+.brand-mini {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--da-gold-hi);
+  text-shadow: 0 1px 0 var(--da-umber);
+  background: none;
+  border: solid transparent;
+  border-width: 5px 10px;
+  border-image: url("assets/ui/btn-gold-dark.png") 5 10 5 10 fill / 5px 10px stretch;
+  border-radius: 0;
+  padding: 2px 2px;
+}
+
+.stat-pill {
+  font-size: 12px;
+  font-weight: 400;
+  background: none;
+  border: solid transparent;
+  border-width: 5px 10px;
+  border-image: url("assets/ui/btn-dark.png") 5 10 5 10 fill / 5px 10px stretch;
+  border-radius: 0;
+  padding: 2px 2px;
+}
+.hp-pill .stat-icon { color: #e0604c; }
+.gold-pill .stat-icon { color: var(--da-honey); }
+.floor-pill { color: var(--da-honey); }
+.seed-pill { color: var(--text-muted); }
+
+.relic-chip {
+  background: none;
+  border: 6px solid transparent;
+  border-image: url("assets/ui/slot.png") 6 fill / 6px stretch;
+  border-radius: 0;
+  width: 34px;
+  height: 34px;
+}
+.relic-chip:hover { border-color: transparent; filter: brightness(1.25) drop-shadow(0 0 6px rgba(220, 196, 124, 0.45)); }
+
+.hud-btn {
+  font-size: 12px;
+  font-weight: 700;
+  background: none;
+  border: solid transparent;
+  border-width: 5px 10px;
+  border-image: url("assets/ui/btn-dark.png") 5 10 5 10 fill / 5px 10px stretch;
+  border-radius: 0;
+  padding: 3px 4px;
+  color: var(--text-main);
+}
+.hud-btn:hover {
+  background: none;
+  border-color: transparent;
+  border-image-source: url("assets/ui/btn-gold-dark.png");
+  color: var(--da-gold-hi);
+}
+.hud-btn.danger-ghost:hover { color: var(--rose); border-image-source: url("assets/ui/btn-crimson.png"); }
+
+.badge-mini {
+  border-radius: 0;
+  background: var(--da-navy);
+  color: var(--cyan);
+  font-size: 12px;
+}
+
+/* ---------- title ---------- */
+.title-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--da-honey);
+  background: none;
+  border: solid transparent;
+  border-width: 5px 10px;
+  border-image: url("assets/ui/btn-gold-dark.png") 5 10 5 10 fill / 5px 10px stretch;
+  border-radius: 0;
+  padding: 3px 6px;
+}
+
+.title-heading {
+  font-size: 48px;
+  line-height: 1.15;
+  font-weight: 700;
+  color: var(--text-main);
+  text-shadow: 0 3px 0 #000;
+}
+.title-heading .sigma {
+  font-family: var(--font-pixel);
+  color: var(--da-gold-hi);
+  text-shadow: 0 3px 0 var(--da-umber), 0 0 26px rgba(220, 196, 124, 0.35);
+}
+.title-heading::after {
+  content: "";
+  display: block;
+  width: 255px;
+  height: 30px;
+  margin-top: 10px;
+  background: url("assets/ui/divider-gold.png") left center / 255px 30px no-repeat;
+  image-rendering: pixelated;
+}
+
+.title-sub strong { color: var(--da-honey); }
+
+.class-card {
+  background: none;
+  border: 15px solid transparent;
+  border-image: url("assets/ui/panel-dark.png") 15 fill / 15px round;
+  border-radius: 0;
+  padding: 2px 4px;
+}
+.class-card:hover { border-color: transparent; border-image-source: url("assets/ui/panel-tan.png"); }
+.class-card.selected {
+  background: none;
+  border-color: transparent;
+  border-image-source: url("assets/ui/panel-gold.png");
+  box-shadow: none;
+  filter: drop-shadow(0 0 10px rgba(220, 196, 124, 0.3));
+}
+.class-title { font-size: 12px; font-weight: 700; color: var(--da-honey); }
+.class-meta { font-size: 12px; color: var(--da-gold); }
+
+.btn-primary {
+  position: relative;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff4d6;
+  text-shadow: 0 2px 0 var(--da-navy);
+  background: none;
+  box-shadow: none;
+  border: solid transparent;
+  border-width: 10px 20px;
+  border-image: url("assets/ui/btn-blue.png") 5 10 5 10 fill / 10px 20px stretch;
+  border-radius: 0;
+  padding: 6px 6px;
+  margin-top: 10px;
+}
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -26px;
+  width: 62px;
+  height: 16px;
+  transform: translateX(-50%);
+  background: url("assets/ui/crown.png") 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(1.15); }
+
+.btn-secondary {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  background: none;
+  border: solid transparent;
+  border-width: 10px 20px;
+  border-image: url("assets/ui/btn-dark.png") 5 10 5 10 fill / 10px 20px stretch;
+  border-radius: 0;
+  padding: 5px 4px;
+}
+.btn-secondary:hover:not(:disabled) {
+  background: none;
+  border-color: transparent;
+  border-image-source: url("assets/ui/btn-gold-dark.png");
+  color: var(--da-gold-hi);
+}
+
+.seed-input-wrap {
+  background: none;
+  border: solid transparent;
+  border-width: 5px 10px;
+  border-image: url("assets/ui/btn-dark.png") 5 10 5 10 fill / 5px 10px stretch;
+  border-radius: 0;
+  padding: 6px 4px;
+}
+.seed-input-wrap input { font-family: var(--font-mono); color: var(--da-honey); }
+
+select, .enchant-select {
+  font-family: inherit;
+  background: #14130f;
+  color: var(--text-main);
+  border: 2px solid var(--da-stone);
+  border-radius: 0;
+  padding: 6px 8px;
+  box-shadow: inset 0 0 0 1px #000;
+}
+select:focus { border-color: var(--da-honey); }
+
+.starter-picks h3 { font-size: 24px; margin: 0; }
+
+/* ornate gold frame for the big framed panels */
+.title-showcase, .panel-center, .modal-card {
+  background: none;
+  border: 24px solid transparent;
+  border-image: url("assets/ui/frame-gold.png") 24 fill / 24px round;
+  border-radius: 0;
+  box-shadow: none;
+  filter: drop-shadow(0 16px 30px rgba(0, 0, 0, 0.7));
+}
+.title-showcase { padding: 6px 8px; }
+.panel-center { padding: 8px 10px; }
+.modal-card { padding: 4px 8px; }
+
+.showcase-header { font-size: 12px; color: var(--da-honey); }
+
+.resonance-item {
+  background: rgba(10, 12, 11, 0.45);
+  border: 1px solid rgba(159, 136, 115, 0.22);
+  border-radius: 0;
+}
+.resonance-badge { font-size: 12px; font-weight: 700; border-radius: 0; }
+.badge-qed    { background: rgba(220, 196, 124, 0.14); color: var(--da-honey); border-color: rgba(220, 196, 124, 0.55); }
+.badge-prime  { background: var(--violet-soft); color: var(--violet); border-color: rgba(196, 163, 224, 0.45); }
+.badge-square { background: var(--cyan-soft); color: var(--cyan); border-color: rgba(143, 180, 214, 0.45); }
+.badge-fib    { background: var(--emerald-soft); color: var(--emerald); border-color: rgba(163, 196, 122, 0.45); }
+.badge-zero   { background: rgba(239, 227, 196, 0.1); color: var(--text-main); border-color: rgba(239, 227, 196, 0.3); }
+.badge-div    { background: var(--rose-soft); color: var(--rose); border-color: rgba(224, 122, 99, 0.45); }
+
+.records-strip { border-top: 2px solid rgba(159, 136, 115, 0.25); }
+.record-box {
+  background: #0f100d;
+  border: 2px solid var(--da-charcoal);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px #000;
+}
+.record-val { font-size: 24px; font-weight: 700; color: var(--da-honey); }
+
+/* ---------- map ---------- */
+.section-banner {
+  background: none;
+  border: 15px solid transparent;
+  border-image: url("assets/ui/panel-tan.png") 15 fill / 15px round;
+  border-radius: 0;
+  padding: 2px 8px;
+}
+.section-banner h2 {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--da-honey);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.section-banner h2::before {
+  content: "";
+  width: 24px;
+  height: 26px;
+  flex-shrink: 0;
+  background: url("assets/ui/gem.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+
+.map-board {
+  background: none;
+  border: 15px solid transparent;
+  border-image: url("assets/ui/panel-dark.png") 15 fill / 15px round;
+  border-radius: 0;
+  padding: 10px;
+}
+.map-col-label { font-size: 12px; color: var(--text-dim); }
+
+.map-node {
+  background: none;
+  border: 15px solid transparent;
+  border-image: url("assets/ui/panel-dark.png") 15 fill / 15px round;
+  border-radius: 0;
+  padding: 0;
+  width: 104px;
+}
+.map-node-name { font-size: 12px; font-weight: 700; }
+.map-node.visited {
+  background: none;
+  border-color: transparent;
+  border-image-source: url("assets/ui/panel-tan.png");
+  opacity: 0.5;
+}
+.map-node.current {
+  border-color: transparent;
+  border-image-source: url("assets/ui/panel-blue.png");
+  box-shadow: none;
+}
+.map-node.available {
+  background: none;
+  border-color: transparent;
+  border-image-source: url("assets/ui/panel-gold.png");
+  box-shadow: none;
+  animation: daPulse 1.9s infinite ease-in-out;
+}
+.map-node.available .map-node-name { color: var(--da-gold-hi); }
+@keyframes daPulse {
+  0%, 100% { filter: drop-shadow(0 0 3px rgba(220, 196, 124, 0.25)); }
+  50% { filter: drop-shadow(0 0 12px rgba(220, 196, 124, 0.6)); }
+}
+
+/* ---------- combat ---------- */
+.enemy-card {
+  background: none;
+  border: 15px solid transparent;
+  border-image: url("assets/ui/panel-dark.png") 15 fill / 15px round;
+  border-radius: 0;
+  padding: 0 2px;
+}
+.enemy-card.targeted {
+  border-color: transparent;
+  border-image-source: url("assets/ui/panel-ember.png");
+  box-shadow: none;
+  filter: drop-shadow(0 0 10px rgba(208, 102, 79, 0.35));
+}
+.enemy-name { font-size: 12px; font-weight: 700; color: var(--text-main); }
+.enemy-intent {
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 0;
+  background: #2a1010;
+  color: #f0a08c;
+  border: 2px solid var(--da-crimson);
+  box-shadow: inset 0 0 0 1px #000;
+  padding: 2px 6px;
+}
+.enemy-intent.buff { background: #2a2210; color: var(--da-honey); border-color: var(--da-bronze); }
+.enemy-svg-box {
+  background: none;
+  border: 6px solid transparent;
+  border-image: url("assets/ui/slot-dark.png") 6 fill / 6px stretch;
+  border-radius: 0;
+}
+.enemy-hp-number { font-size: 12px; font-weight: 700; }
+.enemy-shield-tag { border-radius: 0; background: var(--da-navy); color: var(--cyan); border: 1px solid var(--da-blue); }
+.enemy-trait-box {
+  border-radius: 0;
+  background: rgba(21, 32, 47, 0.75);
+  border: 1px solid rgba(64, 108, 145, 0.6);
+  color: #cfdbe6;
+}
+.status-chip {
+  font-size: 12px;
+  border-radius: 0;
+  background: #2a2210;
+  color: var(--da-honey);
+  border: 1px solid var(--da-bronze);
+}
+
+/* pixel gauges */
+.hp-bar-track, .player-hp-track, .compact-hp-track {
+  background: #0a0c0c;
+  border-radius: 0;
+  border: 2px solid #000;
+  box-shadow: 0 0 0 1px var(--da-stone);
+  height: 10px;
+}
+.compact-hp-track { height: 8px; }
+.hp-bar-fill, .player-hp-track > div, .compact-hp-track > span {
+  background: linear-gradient(180deg, #e8765e 0 25%, #c92e34 25% 70%, #740731 70% 100%);
+}
+.hp-bar-fill.player, .player-hp-track > div {
+  background: linear-gradient(180deg, #b8d68a 0 25%, #6f9a3e 25% 70%, #3f5e22 70% 100%);
+}
+
+.forge-panel {
+  background: none;
+  border: 15px solid transparent;
+  border-image: url("assets/ui/panel-tan.png") 15 fill / 15px round;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0 2px;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.6));
+}
+
+.mode-toggle {
+  background: #0b0d0d;
+  border: 2px solid var(--da-charcoal);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px #000;
+}
+.mode-btn {
+  font-size: 12px;
+  border: solid transparent;
+  border-width: 5px 10px;
+  border-radius: 0;
+  padding: 2px 4px;
+  color: var(--text-dim);
+}
+.mode-btn.active-attack {
+  background: none;
+  color: #ffe6dc;
+  border-color: transparent;
+  border-image: url("assets/ui/btn-crimson.png") 5 10 5 10 fill / 5px 10px stretch;
+}
+.mode-btn.active-guard {
+  background: none;
+  color: #e6f1fa;
+  border-color: transparent;
+  border-image: url("assets/ui/btn-blue.png") 5 10 5 10 fill / 5px 10px stretch;
+}
+
+.player-shield-pill, .ap-pill {
+  font-size: 12px;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px #000;
+}
+.player-shield-pill { background: var(--da-navy); border: 2px solid var(--da-blue); color: var(--cyan); }
+.ap-pill { background: #241d0e; border: 2px solid var(--da-bronze); color: var(--da-gold-hi); }
+
+.expression-box, .result-preview-box {
+  background: #0c1219;
+  border: 2px solid #000;
+  border-radius: 0;
+  box-shadow: 0 0 0 2px #2b3a4d, inset 0 3px 10px rgba(0, 0, 0, 0.7);
+}
+.expr-placeholder { color: #6d7f91; }
+.result-main { font-size: 24px; font-weight: 700; color: var(--text-main); }
+.result-preview-box.valid-qed {
+  border-color: #000;
+  box-shadow: 0 0 0 2px var(--da-honey), 0 0 16px rgba(220, 196, 124, 0.4), inset 0 3px 10px rgba(0, 0, 0, 0.6);
+  background: #1d190d;
+}
+.result-preview-box.invalid { border-color: #000; box-shadow: 0 0 0 2px #5c1c1f, inset 0 3px 10px rgba(0, 0, 0, 0.7); }
+
+.token-chip { font-size: 24px; font-weight: 700; border-radius: 0; padding: 2px 8px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.token-chip.num { background: var(--da-honey); color: var(--da-parch-ink); border: 2px solid #795d36; }
+.token-chip.op { background: #2c2210; color: var(--da-gold-hi); border: 2px solid var(--da-bronze); }
+.token-chip.paren { background: var(--da-charcoal); color: var(--text-main); border: 2px solid var(--da-stone); }
+
+.btn-cast {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff0e6;
+  text-shadow: 0 2px 0 #2a0f10;
+  background: none;
+  box-shadow: none;
+  border: solid transparent;
+  border-width: 10px 20px;
+  border-image: url("assets/ui/btn-crimson.png") 5 10 5 10 fill / 10px 20px stretch;
+  border-radius: 0;
+  padding: 4px 4px;
+}
+.btn-cast.guard-mode { background: none; box-shadow: none; border-image-source: url("assets/ui/btn-blue.png"); text-shadow: 0 2px 0 var(--da-navy); }
+.btn-cast.zero-mode { background: none; box-shadow: none; border-image-source: url("assets/ui/btn-violet.png"); }
+.btn-cast:hover:not(:disabled) { filter: brightness(1.15); transform: translateY(-1px); }
+
+.operator-bar {
+  background: none;
+  border: 15px solid transparent;
+  border-image: url("assets/ui/panel-dark.png") 15 fill / 15px round;
+  border-radius: 0;
+  padding: 0 2px;
+}
+.op-btn {
+  font-size: 12px;
+  color: var(--da-gold-hi);
+  background: none;
+  border: 7px solid transparent;
+  border-image: url("assets/ui/slot.png") 7 fill / 7px stretch;
+  border-radius: 0;
+  height: 42px;
+  padding: 0 6px;
+}
+.op-btn:hover:not(:disabled) {
+  background: none;
+  border-color: transparent;
+  filter: brightness(1.3) drop-shadow(0 0 6px rgba(220, 196, 124, 0.4));
+}
+.op-charge { border-radius: 0; background: #000; color: var(--da-honey); }
+
+.pile-badge {
+  font-size: 12px;
+  background: none;
+  border: 5px solid transparent;
+  border-image: url("assets/ui/plate-stone.png") 5 fill / 5px stretch;
+  border-radius: 0;
+  padding: 2px 6px;
+  color: var(--text-main);
+}
+
+.btn-end-turn {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--da-gold-hi);
+  background: none;
+  border: solid transparent;
+  border-width: 10px 20px;
+  border-image: url("assets/ui/btn-gold-dark.png") 5 10 5 10 fill / 10px 20px stretch;
+  border-radius: 0;
+  padding: 4px 4px;
+}
+.btn-end-turn:hover:not(:disabled) { background: none; filter: brightness(1.2); }
+
+/* number cards: parchment */
+.num-card {
+  background: none;
+  border: 14px solid transparent;
+  border-image: url("assets/ui/parchment.png") 14 fill / 14px round;
+  border-radius: 0;
+  padding: 0;
+  width: 112px;
+  box-shadow: none;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.55));
+  color: var(--da-parch-ink);
+}
+.num-card:hover:not(:disabled) {
+  border-color: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 0 10px rgba(251, 214, 147, 0.55)) drop-shadow(0 10px 12px rgba(0, 0, 0, 0.5));
+}
+.num-card.used-in-expr { opacity: 0.35; border-style: solid; filter: grayscale(0.6); }
+.num-card.special-prime, .num-card.special-zero, .num-card.special-flex { border-color: transparent; }
+.num-card.curse-card {
+  border-color: transparent;
+  background: none;
+  border-image-source: url("assets/ui/panel-ember.png");
+  border-image-slice: 15 fill;
+  border-image-width: 15px;
+  color: var(--text-main);
+}
+.card-hotkey { top: -8px; left: -6px; font-size: 12px; color: #8a6a3e; }
+.card-tag {
+  font-size: 12px;
+  font-weight: 400;
+  border-radius: 0;
+  background: rgba(121, 93, 54, 0.22);
+  color: #5a4126;
+  border: 1px solid rgba(121, 93, 54, 0.45);
+  padding: 1px 4px;
+}
+.special-prime .card-tag { background: rgba(93, 74, 122, 0.25); color: #4b2f6e; border-color: rgba(93, 74, 122, 0.55); }
+.special-zero .card-tag  { background: rgba(46, 50, 42, 0.2); color: #2e322a; border-color: rgba(46, 50, 42, 0.5); }
+.special-flex .card-tag  { background: rgba(79, 110, 45, 0.22); color: #3d5a1c; border-color: rgba(79, 110, 45, 0.5); }
+.curse-card .card-tag    { background: rgba(142, 43, 43, 0.35); color: #f3b3a3; border-color: var(--da-crimson); }
+.card-value {
+  font-size: 36px;
+  font-weight: 700;
+  color: var(--da-parch-ink);
+  text-shadow: 0 2px 0 rgba(255, 244, 214, 0.55);
+}
+.curse-card .card-value { color: #f3b3a3; text-shadow: 0 2px 0 #000; }
+.num-card .card-note { color: #5f4a2e; }
+.curse-card .card-note { color: var(--text-muted); }
+
+.tweak-mini-btn {
+  font-size: 12px;
+  border-radius: 0;
+  background: rgba(79, 110, 45, 0.25);
+  border: 1px solid #4f6e2d;
+  color: #3d5a1c;
+}
+
+.strategy-chip { color: var(--cyan); }
+
+.battle-player-bar, .compact-target, .battle-log {
+  background: #12130f;
+  border: 2px solid var(--da-charcoal);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px #000;
+}
+.compact-target.targeted { border-color: var(--da-honey); box-shadow: 0 0 10px rgba(220, 196, 124, 0.3); }
+.formula-details { color: var(--text-main); border-top-color: rgba(159, 136, 115, 0.25); }
+
+.combat-screen.enemy-acting { opacity: 0.7; }
+.enemy-turn-overlay { background: rgba(8, 5, 3, 0.8); }
+.enemy-turn-overlay strong { font-size: 24px; color: #f0a08c; text-shadow: 0 3px 0 #000; }
+.enemy-turn-slash { filter: drop-shadow(0 0 12px rgba(201, 46, 52, 0.8)); }
+.enemy-turn-events {
+  background: #14130f;
+  border: 2px solid var(--da-crimson);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px #000;
+}
+
+/* ---------- rewards / shop / events ---------- */
+.panel-center h2 { font-size: 24px; font-weight: 700; }
+
+.choice-card {
+  background: none;
+  border: 14px solid transparent;
+  border-image: url("assets/ui/parchment.png") 14 fill / 14px round;
+  border-radius: 0;
+  padding: 0 2px;
+  color: var(--da-parch-ink);
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5));
+}
+.choice-card:hover:not(:disabled) {
+  border-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(251, 214, 147, 0.5)) drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5));
+}
+.choice-title { font-size: 12px; font-weight: 700; color: var(--da-parch-ink); }
+.choice-desc { color: #5f4a2e; }
+.choice-card .result-sub, .choice-card small { color: #6f5634; }
+.price-tag { font-size: 12px; color: #8a4b12; }
+
+.door-card {
+  background: none;
+  border: 15px solid transparent;
+  border-image: url("assets/ui/panel-dark.png") 15 fill / 15px round;
+  border-radius: 0;
+}
+.door-card.picked { background: none; border-color: transparent; border-image-source: url("assets/ui/panel-blue.png"); }
+.door-card.goat { border-color: transparent; border-image-source: url("assets/ui/panel-ember.png"); }
+.door-card.win { background: none; border-color: transparent; border-image-source: url("assets/ui/panel-gold.png"); }
+
+/* ---------- toast & modal ---------- */
+.toast {
+  background: #14130f;
+  border: 2px solid var(--da-bronze);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px #000, 0 10px 24px rgba(0, 0, 0, 0.6);
+  color: var(--text-main);
+}
+.toast.warn { border-color: var(--da-crimson); color: #f3b3a3; }
+.toast.good { border-color: #4f6e2d; color: #cfe3b0; }
+.toast.qed { border-color: var(--da-honey); color: var(--da-gold-hi); box-shadow: inset 0 0 0 1px #000, 0 0 18px rgba(220, 196, 124, 0.4); }
+
+.modal-overlay { background: rgba(6, 5, 4, 0.82); backdrop-filter: blur(3px); }
+.modal-header h3 { font-size: 24px; font-weight: 700; color: var(--da-honey); }
+
+.deck-mini-card {
+  background: none;
+  border: 14px solid transparent;
+  border-image: url("assets/ui/parchment.png") 14 fill / 14px round;
+  border-radius: 0;
+  padding: 0;
+  color: var(--da-parch-ink);
+}
+.deck-mini-val { font-size: 24px; font-weight: 700; color: var(--da-parch-ink); }
+.deck-mini-card .result-sub, .deck-mini-card small { color: #6f5634; }
+
+/* scrollbars */
+* { scrollbar-color: var(--da-stone) #0d0c0a; }
+
+/* selected parchment choice (e.g. Goldbach picks) */
+.choice-card.selected {
+  border-image-source: url("assets/ui/panel-gold.png");
+  border-image-slice: 15 fill;
+  border-image-width: 15px;
+  color: var(--text-main);
+}
+.choice-card.selected .deck-mini-val { color: var(--da-gold-hi) !important; }
+
+@media (max-width: 700px) {
+  .title-heading { font-size: 36px; }
+  .title-showcase, .panel-center, .modal-card { border-width: 16px; border-image-width: 16px; }
+  .num-card { width: 96px; }
+  .btn-primary, .btn-secondary, .btn-cast, .btn-end-turn { border-width: 5px 10px; border-image-width: 5px 10px; padding: 4px 2px; }
+  .btn-primary::before { top: -18px; width: 31px; height: 8px; }
+}

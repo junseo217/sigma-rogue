@@ -412,7 +412,7 @@ function drawMapEdges() {
 
         lines.push(
           `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${
-            active ? 'rgba(56, 189, 248, 0.7)' : 'rgba(148, 163, 184, 0.22)'
+            active ? 'rgba(220, 196, 124, 0.8)' : 'rgba(159, 136, 115, 0.28)'
           }" stroke-width="${active ? 3 : 2}" stroke-dasharray="${active ? 'none' : '5 5'}" />`
         );
       }
@@ -472,7 +472,11 @@ function enterMapNode(nodeId) {
 }
 
 // ==================== COMBAT SCREEN ====================
+// Dark Ages palette tint for enemy line art (keeps gameData colors as keys).
+const ENEMY_TINT = { '#a78bfa': '#a58ac4', '#38bdf8': '#7fa9cf', '#34d399': '#93b56b', '#fb7185': '#d0664f', '#fbbf24': '#dcc47c', '#c084fc': '#b98ad0' };
+
 function renderEnemySvg(art, color) {
+  color = ENEMY_TINT[color] || color;
   const shapes = {
     slime: `<circle cx="32" cy="36" r="19" fill="${color}33" stroke="${color}" stroke-width="2.5"/><text x="32" y="42" text-anchor="middle" fill="${color}" font-size="16" font-weight="800">ℙ</text>`,
     polygon: `<polygon points="32,8 54,22 50,49 14,49 10,22" fill="${color}2b" stroke="${color}" stroke-width="2.5"/><circle cx="32" cy="32" r="6" fill="${color}"/>`,

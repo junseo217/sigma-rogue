@@ -45,3 +45,8 @@ CLI로는 저장소 루트에서 `npx vercel --prod`.
 - 턴 종료 전 손패 2장당 다음 턴 AP +1 (최대 +2). 남은 카드는 정상적으로 버리고, 보너스는 다른 다음 턴 AP 효과와 합산. AP 0에서도 추가 비용 없는 수식 사용 가능. 항등의 발상: 결과 0 또는 나눗셈 포함 결과 1~5이면 AP +1.
 
 - 팩토리얼 룬은 1회용: 유효한 수식 발동 시 현재 전투 및 런의 보유 목록에서 제거. 턴/전투가 바뀌어도 재충전되지 않으며 상점/보스 보상으로 다시 획득 가능. 미리보기나 실패한 발동으로는 소모되지 않음.
+
+## 크레딧
+
+- UI 아트: [Dark Ages UI](https://hypnobius.itch.io/) by Hypnobius — 게임에 필요한 조각만 잘라 `assets/ui/`에 사용 (에셋 팩 자체의 재배포 금지)
+- 폰트: [Galmuri](https://github.com/quiple/galmuri) by Lee Minseo — SIL OFL 1.1 (`assets/fonts/Galmuri-OFL.md`)
