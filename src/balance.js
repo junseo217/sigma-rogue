@@ -7,7 +7,7 @@ export function formulaCost(tokens,discount=0,aoe=false){
  const high=numbers.some(t=>highCardCost(t.value)>0)?1:0;
  const opCost=ops.reduce((s,o)=>s+(OP_AP_COST[o]||0),0);
  const usedDiscount=ops.includes('*')?Math.min(Math.max(0,discount),ops.filter(o=>o==='*').length):0;
- const lengthCost=Math.max(0,Math.floor((numbers.length-1)/2));
+ const lengthCost=numbers.length>=10?2:numbers.length>=6?1:0;
  return {apCost:1+high+opCost+lengthCost-usedDiscount+(aoe?1:0),high,opCost,lengthCost,usedDiscount,aoe};
 }
 export function scaledPower(x){

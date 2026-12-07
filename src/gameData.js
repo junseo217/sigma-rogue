@@ -69,7 +69,10 @@ export const SPECIAL_CARDS_POOL = [
  {value:1,tag:'연쇄 증명',kind:'special',aoe:'diverse'},
  {value:1,tag:'단위의 숨결',kind:'special',effect:'unit_breath'},
  {value:1,tag:'차분의 통찰',kind:'special',effect:'insight_draw'},
- {value:2,tag:'소수의 단서',kind:'special',effect:'modest_draw'}
+ {value:2,tag:'소수의 단서',kind:'special',effect:'modest_draw'},
+ {value:2,tag:'균형의 호흡',kind:'special',effect:'balance_breath'},
+ {value:1,tag:'항등의 발상',kind:'special',effect:'quotient_breath'},
+ {value:2,tag:'제곱의 직관',kind:'special',effect:'square_insight'}
 ];
 export const CURSED_CARDS_POOL=[
  {value:9,tag:'봉인된 지수',kind:'curse',curse:'sealed_power'},

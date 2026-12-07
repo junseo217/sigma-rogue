@@ -1662,7 +1662,7 @@ function openGuideModal() {
       <button class="hud-btn" data-close-modal>닫기</button>
     </div>
     <div class="resonance-preview-list">
-      <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 1 · 숫자 3~4장 +1, 5~6장 +2, 이후 두 장마다 +1 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
+      <div class="resonance-item"><span class="resonance-badge">AP / 위력</span><div class="resonance-text">수식 기본 AP 1 · 숫자 1~5장 추가 비용 없음, 6~9장 +1, 10장 이상 +2 · 곱셈마다 +1 · 거듭제곱/팩토리얼마다 +2 · 사용 숫자 중 7 이상이 있으면 총 +1. 수식 결과 20 초과분은 점감하며 기본 위력은 최대 60. 카드 수 배율은 없음. 방어는 점감 위력의 65%.</div></div>
       <div class="resonance-item">
         <span class="resonance-badge badge-qed">🎯 Q.E.D.</span>
         <div class="resonance-text">Q.E.D. 인장: 첫 턴 관통 +5, 보스 관통 +12, 그 외 즉사. 광역·저주 위력 감소 시 발동하지 않음.</div>

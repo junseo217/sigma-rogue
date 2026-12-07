@@ -13,6 +13,9 @@ export const CARD_EFFECTS={
  unit_breath:{name:'단위의 숨결',condition:'unit',action:'ap',amount:1,text:'결과가 1이면 즉시 AP 반환'},
  insight_draw:{name:'차분의 통찰',condition:'smallSub',action:'draw',amount:2,text:'뺄셈 포함 결과 1~3이면 즉시 드로우'},
  modest_draw:{name:'소수의 단서',condition:'smallPrime',action:'draw',amount:1,text:'결과 2, 3, 5이면 즉시 드로우'},
+ balance_breath:{name:'균형의 호흡',condition:'smallEvenGuard',action:'ap',amount:1,text:'방어 수식 결과가 2 또는 4이면 즉시 AP 반환'},
+ quotient_breath:{name:'항등의 발상',condition:'inverseOne',action:'ap',amount:1,text:'나눗셈 포함 결과 1이면 즉시 AP 반환'},
+ square_insight:{name:'제곱의 직관',condition:'smallSquare',action:'draw',amount:2,text:'결과가 4 또는 9이면 즉시 드로우'},
  watch_add:{name:'가법의 서약',condition:'add',action:'shield',amount:3,text:'사용 후 이번 턴 첫 덧셈 수식: 방어도',duration:'turn'}
 };
 export const AOE_TEXT={add:'덧셈 포함 공격',even:'짝수 결과 공격',diverse:'서로 다른 연산자 2종 이상 공격',always:'모든 공격'};
@@ -60,6 +63,8 @@ function match(condition,ctx,mode,combat){
   case 'onlyAdd':return ops.length>0&&ops.every(x=>x==='+');
   case 'small':return ctx.value>=1&&ctx.value<=5;
   case 'unit':return ctx.value===1;
+  case 'smallEvenGuard':return mode==='guard'&&(ctx.value===2||ctx.value===4);
+  case 'smallSquare':return ctx.value===4||ctx.value===9;
   case 'smallPrime':return ctx.isPrime&&ctx.value<=5;
   case 'guard':return mode==='guard'&&ctx.value>0;
   case 'repeat':return combat.lastResult!==null&&combat.lastResult===ctx.value;

@@ -263,7 +263,7 @@ test('AP and diminishing returns: boundaries and no stacking high-card surcharge
  assert.equal(formulaCost([num(6),op('*'),num(6)]).apCost,2);
  assert.equal(formulaCost([num(7),op('^'),num(3)]).apCost,4);
  assert.equal(formulaCost([num(6),{type:'postfix',op:'!'}]).apCost,3);
- assert.equal(formulaCost([num(7),op('*'),num(8),op('*'),num(3)],1).apCost,4);
+ assert.equal(formulaCost([num(7),op('*'),num(8),op('*'),num(3)],1).apCost,3);
  for(const [x,y] of [[0,0],[20,20],[50,32],[100,37],[46656,60]])assert.equal(scaledPower(x),y);
  assert.equal(Math.round(scaledPower(36)),26);assert.equal(Math.round(scaledPower(720)),49);
  assert.ok(PLAYER_CLASSES.every(cls=>cls.deck.every(v=>v<=9)));
@@ -343,8 +343,23 @@ test('noise card exhausts and final boss bans an operator and unlocks proof via 
 
 import {generateCardRewards} from '../src/dungeon.js';
 import {LIMITS,addOrReplace} from '../src/inventory.js';
-test('length surcharge 3-4 +1, 5-6 +2',()=>{for(const [n,cost] of [[1,1],[2,1],[3,2],[4,2],[5,3],[6,3],[7,4]])assert.equal(formulaCost(Array.from({length:n},(_,i)=>num(1,'a'+i))).apCost,cost);});
+test('length surcharge 6-9 +1, 10+ +2',()=>{for(const [n,cost] of [[1,1],[2,1],[3,1],[4,1],[5,1],[6,2],[7,2],[9,2],[10,3],[11,3]])assert.equal(formulaCost(Array.from({length:n},(_,i)=>num(1,'a'+i))).apCost,cost);});
 test('power boss stagger lasts only transition turn',()=>{const rng=createRng('STAGGER'),run=balanceRun(),c=createCombatState(run,['iron_axiom'],rng,true),en=c.enemies[0];en.maxHp=100;en.hp=51;c.hand=[{uid:'a',value:2}];castFormula(c,run,[num(2,'a')],'attack',0,rng);assert.equal(en.phase,2);assert.equal(en.staggerTurn,1);const dmg=en.intent.dmg;endPlayerTurn(c,run,rng);assert.equal(run.hp,100-Math.round(dmg*.25));const old=run.hp,second=en.intent;endPlayerTurn(c,run,rng);assert.equal(run.hp,old-second.dmg*(second.hits||1));});
 test('reward odds and inventory limits',()=>{const rng=createRng('REWARDS');let curses=0,aoes=0,effects=0;for(let i=0;i<500;i++){const cards=generateCardRewards(rng,3,i===0);if(i===0)assert.ok(cards.some(c=>c.aoe));assert.ok(cards.filter(c=>c.curse).length<=1);assert.ok(cards.some(c=>c.effect||c.aoe||c.flex||c.curse));curses+=cards.filter(c=>c.curse).length;aoes+=cards.filter(c=>c.aoe).length;effects+=cards.filter(c=>c.effect).length;}assert.ok(curses>60&&aoes>180&&effects>400);for(const k of ['deck','relics','strategies']){const list=Array.from({length:LIMITS[k]},(_,i)=>i);assert.equal(addOrReplace(list,k,99),false);assert.equal(addOrReplace(list,k,99,0),true);assert.equal(list.length,LIMITS[k]);assert.equal(list[0],99);}});
 test('AP return and draw effects once per card per turn',()=>{const rng=createRng('UTIL'),run=balanceRun(),c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=100;c.enemies[0].openingGuard=0;c.hand=[{uid:'a',value:1,effect:'unit_breath'},{uid:'b',value:2,effect:'modest_draw'}];c.drawPile=[{uid:'x',value:3}];assert.equal(previewFormula(c,run,[num(1,'a')],'guard',0).plan.ap,1);assert.equal(c.ap,3);castFormula(c,run,[num(1,'a')],'guard',0,rng);assert.equal(c.ap,3);castFormula(c,run,[num(2,'b')],'attack',0,rng);assert.equal(c.ap,2);assert.ok(c.hand.some(x=>x.uid==='x'));c.hand=[{uid:'a',value:1,effect:'unit_breath'}];assert.equal(previewFormula(c,run,[num(1,'a')],'guard',0).plan.ap,0);});
 test('status damage only on following player turn; count valid additions',()=>{const rng=createRng('STATUS'),run=balanceRun(),c=createCombatState(run,['divisor_bat'],rng);c.enemies[0].intent={type:'attack',dmg:0,poison:2,addMark:2};endPlayerTurn(c,run,rng);assert.equal(run.hp,100);assert.equal(c.poison,2);assert.equal(c.addMark,2);c.enemies[0].hp=100;c.hand=[1,1,1,1].map((value,i)=>({uid:'x'+i,value}));const tok=[num(1,'x0'),op('+'),num(1,'x1'),op('+'),num(1,'x2'),op('+'),num(1,'x3')];castFormula(c,run,tok,'attack',0,rng);assert.equal(c.turnAddCount,3);c.enemies[0].intent={type:'attack',dmg:0};endPlayerTurn(c,run,rng);assert.equal(run.hp,96);assert.equal(c.poison,1);assert.equal(c.addMark,0);});
+
+test('new utility cards: conditional guard AP, division AP and square draw',()=>{
+ const rng=createRng('UTIL6'),run=balanceRun(),c=createCombatState(run,['null_imp'],rng);
+ c.enemies[0].hp=100;c.enemies[0].openingGuard=0;
+ c.hand=[{uid:'a',value:2,effect:'balance_breath'},{uid:'b',value:1,effect:'quotient_breath'},{uid:'c',value:1},{uid:'d',value:2,effect:'square_insight'},{uid:'e',value:2}];
+ c.drawPile=[{uid:'x',value:3},{uid:'y',value:4}];
+ assert.equal(previewFormula(c,run,[num(2,'a')],'attack',0).plan.ap,0);
+ assert.equal(previewFormula(c,run,[num(2,'a')],'guard',0).plan.ap,1);
+ assert.equal(castFormula(c,run,[num(2,'a')],'guard',0,rng).ok,true);assert.equal(c.ap,3);
+ const q=[num(1,'b'),op('/'),num(1,'c')];assert.equal(previewFormula(c,run,q,'attack',0).plan.ap,1);
+ assert.equal(castFormula(c,run,q,'attack',0,rng).ok,true);assert.equal(c.ap,3);
+ const sq=[num(2,'d'),op('+'),num(2,'e')];assert.equal(previewFormula(c,run,sq,'attack',0).plan.draw,2);
+ assert.equal(castFormula(c,run,sq,'attack',0,rng).ok,true);assert.equal(c.ap,2);assert.ok(c.hand.some(x=>x.uid==='x')&&c.hand.some(x=>x.uid==='y'));
+ c.hand=[{uid:'a',value:2,effect:'balance_breath'}];assert.equal(previewFormula(c,run,[num(2,'a')],'guard',0).plan.ap,0);
+});
