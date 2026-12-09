@@ -3,12 +3,12 @@
 import { RELICS, SPECIAL_CARDS_POOL, CURSED_CARDS_POOL, OPERATOR_INFO, FLOOR_ENCOUNTER_POOLS } from './gameData.js';
 
 export const NODE_META = {
-  combat: { icon: '⚔️', label: '일반 전투' },
-  elite: { icon: '💀', label: '정예 정리' },
-  event: { icon: '❓', label: '수학 난제' },
-  shop: { icon: '🛒', label: '데카르트 상점' },
-  rest: { icon: '🔥', label: '증명의 제단' },
-  boss: { icon: '👑', label: '층 보스' }
+  combat: { label: '일반 전투' },
+  elite: { label: '정예 정리' },
+  event: { label: '수학 난제' },
+  shop: { label: '데카르트 상점' },
+  rest: { label: '증명의 제단' },
+  boss: { label: '층 보스' }
 };
 
 export function generateFloorMap(floor, rng) {

@@ -208,7 +208,7 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
       ...previewCommon,
       zeroShield: 6,
       reason: combat.zeroUsedThisTurn ? '영원소 명상은 턴당 1회만 가능합니다' : null,
-      badges: ['⚖️ 영원소 (=0): 방어도 +6 · 카드 +1 · AP +1',...plan.badges]
+      badges: ['영원소 (=0): 방어도 +6 · 카드 +1 · AP +1',...plan.badges]
     };
   }
 
@@ -226,7 +226,7 @@ export function previewFormula(combat, runState, tokens, mode, targetIndex) {
     const badges = [`방어 변환: ${ctx.value} → +${shieldGain}`];
     if (runState.relics.includes('pythagoras_tablet') && ctx.isSquare) {
       shieldGain += 6;
-      badges.push('📐 피타고라스 (+6)');
+      badges.push('피타고라스 (+6)');
     }
     if (ctx.isEven && runState.relics.includes('even_buckle')) {
       shieldGain += 2;
@@ -319,7 +319,7 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
   if (runState.relics.includes('gauss_sequence') && ctx.hasConsecutive && !combat.gaussUsedThisTurn) {
     combat.gaussUsedThisTurn = true;
     combat.ap += 1;
-    events.push('∞ 가우스 등차합: AP +1 반환!');
+    events.push('가우스 등차합: AP +1 반환!');
   }
 
   if (runState.relics.includes('euler_identity') && ctx.hasZeroAndOne) {
@@ -332,7 +332,7 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
     combat.fibDrawCountThisTurn += 1;
     {
       runState.hp = Math.min(runState.maxHp, runState.hp + 3);
-      events.push('🌀 황금비 나침반: 체력 +3 회복!');
+      events.push('황금비 나침반: 체력 +3 회복!');
     }
   }
 
@@ -343,14 +343,14 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
     combat.playerShield += 6;
     combat.ap += 1;
     drawCards(combat, 1, rng);
-    const msg = `⚖️ 영원소 명상 [${formatTokensText(tokens)} = 0]: 방어도 +6, AP +1, 드로우 +1`;
+    const msg = `영원소 명상 [${formatTokensText(tokens)} = 0]: 방어도 +6, AP +1, 드로우 +1`;
     combat.logs.unshift(msg,...events);combat.lastCastEvents=[msg,...events];
     return { ok: true, events: [msg, ...events], isZero: true };
   }
 
   if (mode === 'guard') {
     combat.playerShield += preview.shieldGain;
-    const msg = `🛡️ 방어 연성 [${formatTokensText(tokens)} = ${ctx.value}]: 방어도 +${preview.shieldGain}`;
+    const msg = `방어 연성 [${formatTokensText(tokens)} = ${ctx.value}]: 방어도 +${preview.shieldGain}`;
     combat.logs.unshift(msg,...events);combat.lastCastEvents=[msg,...events];
     return { ok: true, events: [msg, ...events], shieldGain: preview.shieldGain };
   }
