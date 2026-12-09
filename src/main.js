@@ -2,7 +2,7 @@ import {
   PLAYER_CLASSES,
   OPERATOR_INFO,
   RELICS,
-  FLOOR_META,
+  FLOOR_META, TOTAL_FLOORS,
   MYSTERY_EVENTS, SPECIAL_CARDS_POOL, CURSED_CARDS_POOL
 } from './gameData.js';
 import {
@@ -26,10 +26,10 @@ import {
   endPlayerTurn
 } from './combat.js';
 import { sfx } from './audio.js';
-import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant } from './effects.js';
+import { CARD_EFFECTS, STRATEGIES, cardDescription, enchantCost, applyEnchant, generateEnchantOffers } from './effects.js';
 import { formulaCost, highCardCost, OP_AP_COST, handSavingBonus } from './balance.js';
-import { enemyStatus, blockedOperator } from './enemyMechanics.js';
-import { LIMITS, canAdd, addOrReplace } from './inventory.js';
+import { describeEnemy, describePlayer, blockedOperator } from './enemyMechanics.js';
+import { LIMITS, canAdd, addOrReplace, MIN_DECK, removeRewardCard } from './inventory.js';
 
 const STORAGE_KEY = 'sigma_rogue_records_v1';
 
@@ -47,7 +47,7 @@ const state = {
   shopRemoveMode: false,
   restUpgradeMode: false,
   eventData: null,
-  modalOpen: false, startingCard:0, startingPassive:'', enemyAnimating:false, restEnchantUsed:false
+  modalOpen: false, startingCard:0, startingPassive:'', enemyAnimating:false, restEnchantUsed:false, restEnchantOffers:[], restEnchantSelected:null
 };
 
 const els = {
@@ -161,7 +161,7 @@ function updateHud() {
   els.hudHp.textContent = `${r.hp} / ${r.maxHp}`;
   els.hudGold.textContent = `${r.gold}`;
   const fm = FLOOR_META[r.floor - 1] || FLOOR_META[0];
-  els.hudFloor.textContent = fm.name;
+  els.hudFloor.textContent = fm.name+' ('+r.floor+'/'+TOTAL_FLOORS+')';
   els.hudSeed.textContent = r.seed;
   els.hudDeckCount.textContent = r.deck.length+'/'+LIMITS.deck;
 
@@ -206,30 +206,103 @@ function render() {
 }
 
 // ==================== TITLE SCREEN ====================
+function starterPassiveOptions() {
+  const classRelic = PLAYER_CLASSES.find(c => c.id === state.selectedClassId).startRelic;
+  return [
+    ...Object.values(RELICS).filter(r => r.id !== classRelic).map(r => ({
+      id: `relic:${r.id}`, title: r.name, description: r.desc, type: '유물', mark: '◆'
+    })),
+    ...Object.entries(STRATEGIES).map(([id, strategy]) => ({
+      id: `strategy:${id}`, title: strategy.name, description: strategy.text, type: '전략', mark: '✦'
+    }))
+  ];
+}
+
+function starterCardFace({ title, description, type, mark }) {
+  return `
+    <span class="starter-card-type">${type}</span>
+    <span class="starter-card-mark" aria-hidden="true">${mark}</span>
+    <strong>${title}</strong>
+    <span class="starter-card-effect">${description}</span>
+  `;
+}
+
+function openStarterPicker(kind, options, selected) {
+  const isNumberCard = kind === 'card';
+  const title = isNumberCard ? '추가 숫자 카드 선택' : '추가 패시브 선택';
+  openModal(`
+    <div class="modal-header"><h3>${title}</h3><button class="hud-btn" data-close-modal>닫기</button></div>
+    <div class="starter-option-grid">
+      ${options.map(option => `
+        <button type="button" class="starter-choice" data-starter-option="${option.id}" aria-pressed="${option.id === selected}">
+          ${starterCardFace(option)}
+          <span class="starter-card-action">${option.id === selected ? '✓ 선택됨' : '선택'}</span>
+        </button>
+      `).join('')}
+    </div>
+  `);
+  els.modalCard.querySelector('[aria-pressed="true"]')?.focus();
+  els.modalCard.querySelectorAll('[data-starter-option]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (isNumberCard) state.startingCard = Number(button.dataset.starterOption);
+      else state.startingPassive = button.dataset.starterOption;
+      sfx.clickCard();
+      closeModal();
+      renderTitle();
+      els.root.querySelector(`[data-starter-picker="${kind}"]`).focus();
+    });
+  });
+}
+
 function renderTitle() {
   const rec = loadRecords();
+  const cards = START_CARDS.map((card, id) => ({
+    id, title: card.tag, description: cardDescription(card), type: '숫자 카드', mark: card.value
+  }));
+  const passives = starterPassiveOptions();
+  const passive = passives.find(option => option.id === state.startingPassive)
+    ?? passives.find(option => option.id === 'relic:additive_shield')
+    ?? passives[0];
+  state.startingPassive = passive.id;
   els.root.innerHTML = `
     <section class="title-screen">
+      <header class="title-banner">
+        <div>
+          <p class="title-genre">수학 덱 빌딩 로그라이크</p>
+          <h1 class="title-heading"><span class="sigma">Σ-ROGUE</span><br/>증명의 던전</h1>
+          <p class="title-sub">
+            숫자 카드와 연산자 룬으로 수식을 만들고,
+            <strong>Q.E.D.</strong>와 수학 공명으로 던전의 ${TOTAL_FLOORS}개 층을 돌파하세요.
+          </p>
+        </div>
+        <div class="title-emblem" aria-hidden="true"></div>
+      </header>
       <div class="title-hero">
-        <div class="title-eyebrow">MATHEMATICAL DECKBUILDING ROGUELIKE</div>
-        <h1 class="title-heading"><span class="sigma">Σ-ROGUE</span><br/>증명의 던전</h1>
-        <p class="title-sub">
-          손패의 숫자 카드와 연산자 룬을 조합해 <strong>정확한 수식</strong>을 연성하세요.
-          적의 체력과 정확히 일치하는 <strong>Q.E.D.</strong>를 증명하면 즉시 소멸시키며,
-          소수 · 완전제곱수 · 피보나치 · 약수 공명으로 던전의 3개 층을 돌파할 수 있습니다.
-        </p>
-
+        <h2 class="title-panel-heading">탐험 준비</h2>
         <div class="class-grid">
           ${PLAYER_CLASSES.map((c) => `
-            <button class="class-card ${state.selectedClassId === c.id ? 'selected' : ''}" data-class-id="${c.id}">
-              <div class="class-title"><span>${c.icon}</span><span>${c.name}</span></div>
+            <button class="class-card ${state.selectedClassId === c.id ? 'selected' : ''}" data-class-id="${c.id}" aria-pressed="${state.selectedClassId === c.id}">
+              <div class="class-title"><span class="class-icon">${c.icon}</span><span>${c.name}</span></div>
               <div class="class-desc">${c.desc}</div>
               <div class="class-meta">${c.meta}</div>
             </button>
           `).join('')}
         </div>
 
-        <div class="starter-picks"><h3>시작 보너스 선택</h3><label>추가 카드 1장<select id="starter-card" class="enchant-select">${START_CARDS.map((c,i)=>`<option value="${i}" ${i===state.startingCard?'selected':''}>${c.value} · ${c.tag} — ${cardDescription(c)}</option>`).join('')}</select></label><label>추가 패시브 1개 (유물 또는 전략)<select id="starter-passive" class="enchant-select">${Object.values(RELICS).filter(r=>r.id!==PLAYER_CLASSES.find(c=>c.id===state.selectedClassId).startRelic).map(r=>`<option value="relic:${r.id}" ${(state.startingPassive||'relic:additive_shield')==='relic:'+r.id?'selected':''}>${r.name} — ${r.desc}</option>`).join('')}${Object.entries(STRATEGIES).map(([id,p])=>`<option value="strategy:${id}" ${state.startingPassive==='strategy:'+id?'selected':''}>전략 · ${p.name} — ${p.text}</option>`).join('')}</select></label><p class="result-sub">선택 카드는 첫 전투 시작 손패에 포함됩니다. 클래스 기본 유물도 유지.</p></div>
+        <section class="starter-picks" aria-labelledby="starter-heading">
+          <h3 id="starter-heading">시작 보너스 선택</h3>
+          <div class="starter-preview-grid">
+            <button type="button" class="starter-choice" data-starter-picker="card" aria-haspopup="dialog">
+              ${starterCardFace(cards[state.startingCard])}
+              <span class="starter-card-action">숫자 카드 바꾸기</span>
+            </button>
+            <button type="button" class="starter-choice" data-starter-picker="passive" aria-haspopup="dialog">
+              ${starterCardFace(passive)}
+              <span class="starter-card-action">패시브 바꾸기</span>
+            </button>
+          </div>
+          <p class="result-sub">선택한 숫자 카드는 첫 전투의 시작 손패에 들어갑니다.</p>
+        </section>
         <div class="title-actions">
           <button id="btn-start-run" class="btn-primary">던전 탐험 시작</button>
           <div class="seed-input-wrap">
@@ -242,8 +315,7 @@ function renderTitle() {
 
       <aside class="title-showcase">
         <div class="showcase-header">
-          <span>핵심 수학 공명 시스템</span>
-          <span>Q.E.D. Engine</span>
+          <h2>수학 공명</h2>
         </div>
         <div class="resonance-preview-list">
           <div class="resonance-item">
@@ -303,10 +375,13 @@ function renderTitle() {
     state.seedInput = e.target.value;
   });
 
-  document.getElementById('starter-card').onchange=e=>state.startingCard=Number(e.target.value);
-  document.getElementById('starter-passive').onchange=e=>state.startingPassive=e.target.value;
+  els.root.querySelector('[data-starter-picker="card"]').addEventListener('click', () => {
+    openStarterPicker('card', cards, state.startingCard);
+  });
+  els.root.querySelector('[data-starter-picker="passive"]').addEventListener('click', () => {
+    openStarterPicker('passive', passives, state.startingPassive);
+  });
   document.getElementById('btn-start-run').addEventListener('click', () => {
-    state.startingCard=Number(document.getElementById('starter-card').value);state.startingPassive=document.getElementById('starter-passive').value;
     sfx.qed();
     startNewRun();
   });
@@ -358,6 +433,7 @@ function renderMap() {
                       <button
                         class="map-node ${cls} ${isCurr ? 'current' : ''}"
                         data-node-id="${node.id}"
+                        data-node-type="${node.type}"
                         ${isAvail ? '' : 'disabled'}
                       >
                         <span class="map-node-icon">${meta.icon}</span>
@@ -412,7 +488,7 @@ function drawMapEdges() {
 
         lines.push(
           `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${
-            active ? 'rgba(220, 196, 124, 0.8)' : 'rgba(159, 136, 115, 0.28)'
+            active ? '#27656b' : '#80644980'
           }" stroke-width="${active ? 3 : 2}" stroke-dasharray="${active ? 'none' : '5 5'}" />`
         );
       }
@@ -461,7 +537,7 @@ function enterMapNode(nodeId) {
     state.screen = 'shop';
     render();
   } else if (node.type === 'rest') {
-    state.restUpgradeMode = false;state.restEnchantUsed=false;
+    state.restUpgradeMode = false;state.restEnchantUsed=false;state.restEnchantOffers=generateEnchantOffers(state.rng);state.restEnchantSelected=null;
     state.screen = 'rest';
     render();
   } else if (node.type === 'event') {
@@ -494,10 +570,10 @@ function renderEnemySvg(art, color) {
 function formulaDetails(p,c,r){
  const a=[],plan=p.plan||{},shared=p.shared||{};
  if(p.ctx?.opsUsed.includes('!'))a.push('⚠ 팩토리얼 룬 소모: 다시 획득하기 전까지 사용 불가');
- if(p.hits)for(const h of p.hits){const en=c.enemies[h.index];const mods=h.resistanceFactor!==1?' ×'+Math.round(h.resistanceFactor*100)+'%':'';a.push(en.name+': 보정 전 '+Math.round(h.beforeResistance??h.damage)+mods+(h.cursePenalty?' −'+h.cursePenalty+' 저주':'')+' → 위력 '+h.damage+(h.blocked?' · 방어 흡수 '+h.blocked:'')+' → HP −'+h.hpLoss+(h.clearShield?' · 방어 파괴':'')+(h.reflect?' · 반사 '+h.reflect:''));}
+ if(p.hits)for(const h of p.hits){const en=c.enemies[h.index];const mods=h.resistanceFactor!==1?' ×'+Math.round(h.resistanceFactor*100)+'%':'';a.push(en.name+': 보정 전 '+Math.round(h.beforeResistance??h.damage)+mods+(h.cursePenalty?' −'+h.cursePenalty+' 저주':'')+' → 위력 '+h.damage+(h.blocked?' · 방어 흡수 '+h.blocked:'')+' → HP −'+h.hpLoss+(h.clearShield?' · 방어 파괴':'')+(h.reflect?' · 반사 '+h.reflect:'')+(h.apDrain?' · AP 강탈 최대 '+h.apDrain:''));}
  const shield=(p.shieldGain||0)+(p.zeroShield||0)+(plan.shield||0)+(shared.shield||0)+(p.squareShield||0);
  const draw=(plan.draw||0)+(shared.draw||0)+(p.isZeroMode?1:0),ap=(plan.ap||0)+(shared.ap||0)+(p.isZeroMode?1:0)+(p.isQED?1:0);
- if(shield)a.push('🛡 방어도 +'+shield);if(draw)a.push('즉시 드로우 최대 +'+draw+' (손패/덱 제한)');if(ap)a.push('⚡ AP 획득 +'+ap+' · 발동 후 AP '+(c.ap-p.apCost+ap));
+ if(shield)a.push('🛡 방어도 +'+shield);if(draw)a.push('즉시 드로우 최대 +'+draw+' (손패/덱 제한)');const drain=(p.hits||[]).reduce((sum,h)=>sum+(h.apDrain||0),0);if(ap||drain)a.push('⚡ AP '+(ap?'획득 +'+ap+' ':'')+(drain?'강탈 최대 -'+drain+' ':'')+'· 발동 후 AP '+Math.max(0,c.ap-p.apCost+ap-drain));
  if(shared.heal)a.push('HP 회복 +'+shared.heal);if(plan.nextDraw||plan.nextAp||plan.nextMul)a.push('다음 턴: 드로우 +'+plan.nextDraw+' / AP +'+plan.nextAp+' / 곱셈 충전 +'+plan.nextMul);
  if(plan.nextAttack||plan.discount)a.push('이번 턴 다음 공격 +'+plan.nextAttack+' / 곱셈 할인 +'+plan.discount);
  if(c.addMark&&p.addCount>=3)a.push('⚠ 덧셈 저주: 턴 종료 시 '+c.addMark+' 피해 예정');return a;
@@ -557,12 +633,13 @@ function renderCombat() {
           .map((e, idx) => {
             const pct = Math.max(0, Math.round((e.hp / e.maxHp) * 100));
             const isTarget = idx === c.targetIndex && e.hp > 0;
+            const info=describeEnemy(e,c),act=info.action;
             return `
               <div class="enemy-card ${isTarget ? 'targeted' : ''} ${e.hp <= 0 ? 'dead' : ''}" data-enemy-idx="${idx}">
                 <div class="enemy-top-row">
                   <div class="enemy-name">${e.name}</div>
                   <div class="enemy-intent ${e.intent.type === 'compound_attack' ? 'buff' : ''}">
-                    ${e.hp > 0 ? e.intent.label : '처치됨'}
+                    ${e.hp > 0 ? (e.intent.dmg>0?'⚔ '+act.each+(act.hits>1?' × '+act.hits:'')+(e.intent.shield?' · 🛡 +'+e.intent.shield:'')+(e.intent.poison?' · 독 '+e.intent.poison:'')+(e.intent.addMark?' · 저주 '+e.intent.addMark:'')+(e.intent.type==='noise_attack'?' · 교란 −3':''):e.intent.label) : '처치됨'}
                   </div>
                 </div>
                 <div class="enemy-visual-row">
@@ -575,14 +652,13 @@ function renderCombat() {
                     </div>
                     <div class="hp-bar-track"><div class="hp-bar-fill" style="width:${pct}%"></div></div>
                     <div class="enemy-statuses">
-                      ${e.weakTurns > 0 ? `<span class="status-chip">약화 ${e.weakTurns}턴</span>` : ''}
-                      ${e.vulnTurns > 0 ? `<span class="status-chip">취약 ${e.vulnTurns}턴</span>` : ''}
-                      ${enemyStatus(e,c.turn).map(s=>`<span class="status-chip">${s}</span>`).join('')}
+                      ${e.isBoss?`<span class="status-chip">${e.traitType==='power_boss'?'화력형':'기믹형'} · ${e.phase}페이즈</span>`:''}
+                      ${info.active.map(s=>`<span class="status-chip ${s.kind==='debuff'?'status-negative':'status-positive'}" title="${s.detail}">${s.name} ${s.value}</span>`).join('')}
                     </div>
                   </div>
                 </div>
                 <div class="enemy-trait-box">
-                  <strong>${e.traitName}</strong> — ${e.traitDesc}
+                  <strong>${e.traitName}</strong><div class="enemy-quick-actions"><button class="inspect-btn" data-inspect="${idx}">상세 정보 ⓘ</button>${e.hp>0?`<button class="inspect-btn ${isTarget?'selected':''}" data-target-only="${idx}">${isTarget?'공격 대상 ✓':'공격 대상 지정'}</button>`:''}</div>
                 </div>
               </div>
             `;
@@ -590,7 +666,8 @@ function renderCombat() {
           .join('')}
       </div>
 
-      ${c.lastTurnEvents?.length?`<details class="battle-log"><summary>직전 적 턴: ${c.lastTurnEvents.join(' · ')}</summary>${c.lastTurnEvents.map(ev=>`<div>${ev}</div>`).join('')}</details>`:''}
+      ${c.lastCastEvents?.length?`<details class="battle-log"><summary>직전 수식 · ${c.lastCastEvents[0]}</summary>${c.lastCastEvents.map(ev=>`<div>${ev}</div>`).join('')}</details>`:''}
+      ${c.lastTurnEvents?.length?`<details class="battle-log"><summary>직전 적 턴 · ${c.lastTurnEvents.length}개 행동 기록 보기</summary>${c.lastTurnEvents.map(ev=>`<div>${ev}</div>`).join('')}</details>`:''}
       <!-- Formula Forge -->
       <div class="forge-panel">
         <div class="forge-top">
@@ -653,7 +730,7 @@ function renderCombat() {
 
       <!-- Operators & Hand -->
       <div class="deck-workbench">
-        <div class="battle-player-bar"><strong>♥ ${r.hp} / ${r.maxHp}</strong><div class="player-hp-track"><div style="width:${Math.max(0,100*r.hp/r.maxHp)}%"></div></div><span>🛡 ${c.playerShield}</span><span>⚡ ${c.ap} AP</span>${c.poison?`<span class="status-chip">독 ${c.poison} · 턴 종료 HP 피해</span>`:''}${c.addMark?`<span class="status-chip">덧셈 저주 ${c.turnAddCount}/3 · ${c.addMark} 피해</span>`:''}</div>
+        <div class="battle-player-bar"><strong>♥ ${r.hp} / ${r.maxHp}</strong><div class="player-hp-track"><div style="width:${Math.max(0,100*r.hp/r.maxHp)}%"></div></div><span>🛡 ${c.playerShield}</span><span>⚡ ${c.ap} AP</span>${describePlayer(c).filter(s=>s.name!=='방어도').map(s=>`<span class="status-chip ${s.kind==='debuff'?'status-negative':'status-positive'}" title="${s.detail}">${s.name} ${s.value}</span>`).join('')}<button class="inspect-btn" id="btn-player-info">내 상태 ⓘ</button></div>
         <div class="compact-enemy-hp">${c.enemies.map((e,i)=>e.hp>0?`<button class="compact-target ${i===c.targetIndex?'targeted':''}" data-enemy-idx="${i}"><span>${e.name} · ♥ ${e.hp}/${e.maxHp} ${e.shield?'🛡 '+e.shield:''}</span><span class="compact-hp-track"><span style="width:${100*e.hp/e.maxHp}%"></span></span></button>`:'').join('')}</div>
         <div class="operator-bar">
           <div class="operator-buttons">
@@ -719,16 +796,10 @@ function renderCombat() {
   `;
 
   // Event bindings
-  els.root.querySelectorAll('[data-enemy-idx]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const idx = Number(el.dataset.enemyIdx);
-      if (c.enemies[idx] && c.enemies[idx].hp > 0) {
-        c.targetIndex = idx;
-        state.mode = 'attack';
-        renderCombat();
-      }
-    });
-  });
+  els.root.querySelectorAll('[data-enemy-idx]').forEach(el=>el.addEventListener('click',()=>{if(!state.enemyAnimating)openEnemyInfo(Number(el.dataset.enemyIdx));}));
+  els.root.querySelectorAll('[data-inspect]').forEach(btn=>btn.onclick=ev=>{ev.stopPropagation();if(!state.enemyAnimating)openEnemyInfo(Number(btn.dataset.inspect));});
+  els.root.querySelectorAll('[data-target-only]').forEach(btn=>btn.onclick=ev=>{ev.stopPropagation();selectEnemyTarget(Number(btn.dataset.targetOnly));});
+  document.getElementById('btn-player-info').onclick=()=>openPlayerInfo();
 
   document.getElementById('mode-attack').addEventListener('click', () => {
     state.mode = 'attack';
@@ -895,7 +966,7 @@ function onCombatVictory() {
   r.gold += goldReward;
 
   // Check final floor boss victory!
-  if (isBoss && r.floor >= 3) {
+  if (isBoss && r.floor >= TOTAL_FLOORS) {
     saveRunRecords(true);
     state.screen = 'victory';
     render();
@@ -922,7 +993,7 @@ function onCombatVictory() {
     relic, relicPicked:false,
     opReward,
     cardChoices, strategyChoices:offered, strategyPicked:false,
-    cardPicked: false,
+    cardPicked: false, cardRemoved:false,
     isBoss
   };
   state.screen = 'reward';
@@ -937,7 +1008,7 @@ function renderReward() {
       <div class="section-banner">
         <div>
           <h2>🏆 증명 완료 — 전투 보상</h2>
-          <p>골드 +${rw.goldReward}를 획득했습니다. 덱에 추가할 숫자 카드를 1장 선택하세요.</p>
+          <p>골드 +${rw.goldReward}를 획득했습니다. 카드 1장 획득 / 카드 1장 무료 제거 / 10골드 획득 중 하나를 선택하세요.</p>
         </div>
         <button id="btn-reward-continue" class="btn-primary">
           ${rw.isBoss ? `${state.run.floor + 1}층으로 이동 →` : '던전 지도로 돌아가기 →'}
@@ -978,12 +1049,13 @@ function renderReward() {
           .join('')}
       </div>
 
+      <div class="resonance-item"><div class="resonance-text"><strong>덱 정리 (${state.run.deck.length}장)</strong> — ${rw.cardRemoved?'이번 전투의 카드 제거 완료':rw.cardPicked?'카드 보상 선택 완료':state.run.deck.length<=MIN_DECK?'최소 5장 유지':'새 카드 대신 기존 카드 1장을 영구 제거 (무료)'}</div><button id="btn-reward-remove" class="btn-secondary" ${rw.cardPicked||rw.cardRemoved||state.run.deck.length<=MIN_DECK?'disabled':''}>${rw.cardRemoved?'제거 완료':'카드 제거'}</button></div>
       ${rw.strategyChoices.length?`<h3>전략 패시브 · 1개 선택 (선택 생략 가능)</h3><div class="choices-grid">${rw.strategyChoices.map(id=>`<button class="choice-card" data-strategy="${id}" ${rw.strategyPicked?'disabled':''}><div class="choice-title">${STRATEGIES[id].name}</div><div class="choice-desc">${STRATEGIES[id].text}</div></button>`).join('')}</div>`:''}
       ${rw.strategyPicked?'<div class="result-sub">전략 패시브 획득 완료 · 지도에서 덱 메뉴로 장착 변경</div>':''}
       ${
         !rw.cardPicked
           ? `<button id="btn-skip-card" class="btn-secondary" style="align-self:flex-start">카드 선택 건너뛰기 (+10 골드)</button>`
-          : `<div class="resonance-text" style="color:var(--emerald)">✓ 보상을 수령했습니다. 계속 버튼을 눌러 진행하세요.</div>`
+          : `<div class="resonance-text" style="color:var(--emerald)">✓ 카드 보상 선택 완료. 계속 버튼을 눌러 진행하세요.</div>`
       }
     </section>
   `;
@@ -997,11 +1069,17 @@ function renderReward() {
     });
   });
 
+  document.getElementById('btn-reward-remove').onclick=()=>{
+    if(rw.cardPicked||rw.cardRemoved||state.run.deck.length<=MIN_DECK)return;
+    openModal(`<div class="modal-header"><h3>덱에서 영구 제거할 카드 선택</h3><button class="hud-btn" data-close-modal>취소</button></div><p>새 카드와 건너뛰기 골드 대신 카드 1장을 무료 제거합니다. 최소 5장 유지.</p><div class="deck-grid">${state.run.deck.map((card,index)=>`<button class="choice-card" data-free-remove="${index}"><div class="deck-mini-val">${card.value}</div><div class="choice-desc">${card.tag} · ${cardDescription(card)}</div></button>`).join('')}</div>`);
+    els.modalCard.querySelectorAll('[data-free-remove]').forEach(btn=>btn.onclick=()=>{const removed=removeRewardCard(state.run.deck,rw,Number(btn.dataset.freeRemove));if(!removed)return;closeModal();showToast(removed.value+' · '+removed.tag+' 제거','good');updateHud();renderReward();});
+  };
   document.getElementById('btn-claim-relic')?.addEventListener('click',()=>{if(!rw.relicPicked)acquire('relics',rw.relic.id,()=>{rw.relicPicked=true;updateHud();renderReward();});});
   els.root.querySelectorAll('[data-strategy]').forEach(btn=>btn.addEventListener('click',()=>{const id=btn.dataset.strategy;if(rw.strategyPicked||!rw.strategyChoices.includes(id))return;acquire('strategies',id,()=>{rw.strategyPicked=true;updateHud();renderReward();});}));
   const skipBtn = document.getElementById('btn-skip-card');
   if (skipBtn) {
     skipBtn.addEventListener('click', () => {
+      if(rw.cardPicked)return;
       state.run.gold += 10;
       rw.cardPicked = true;
       showToast('보상 카드를 건너뛰고 +10 골드를 얻었습니다.', 'info');
@@ -1192,9 +1270,14 @@ function renderRest() {
   if(typeof state.restUpgradeMode==='string'){
     const action=state.restUpgradeMode;
     const label={enchant:'인챈트',enhance:'효과 강화',cleanse:'저주 제거'}[action];
-    els.root.innerHTML=`<section class="panel-center"><h2>${label} · 보유 골드 ${r.gold}</h2>${action==='enchant'?`<label>부여할 효과 <select id="enchant-effect" class="enchant-select">${Object.entries(CARD_EFFECTS).map(([id,e])=>`<option value="${id}">${e.name} — ${e.text} +${e.amount}</option>`).join('')}</select></label>`:''}<div class="deck-grid">${r.deck.map((c,i)=>{const cost=enchantCost(c,action);return `<button class="choice-card" data-enchant="${i}" ${cost===null||r.gold<cost?'disabled':''}><div class="deck-mini-val">${c.value}</div><div class="choice-desc">${c.tag} · ${cardDescription(c)} · ${cost===null?'불가':cost+' 골드'}</div></button>`}).join('')}</div><button id="back-rest" class="btn-secondary">뒤로</button></section>`;
+    const needsEffect=action==='enchant';
+    const selected=state.restEnchantSelected;
+    els.root.innerHTML=`<section class="panel-center"><h2>${label} · 보유 골드 ${r.gold}</h2>
+    ${needsEffect?`<p>이번 제단에서 제공하는 효과 3개 중 1개를 선택하세요. 뒤로 가도 후보는 바뀌지 않습니다.</p><div class="choices-grid">${state.restEnchantOffers.map(id=>`<button class="choice-card" data-enchant-offer="${id}" aria-pressed="${id===selected}" style="${id===selected?'border-color:var(--cyan);box-shadow:0 0 0 1px var(--cyan)':''}"><div class="choice-title">${id===selected?'✓ ':''}${CARD_EFFECTS[id].name}</div><div class="choice-desc">${cardDescription({effect:id})}</div></button>`).join('')}</div><p>${selected?'효과를 부여할 카드를 선택하세요.':'먼저 인챈트 효과를 선택하세요.'}</p>`:''}
+    <div class="deck-grid">${r.deck.map((c,i)=>{const cost=enchantCost(c,action);return `<button class="choice-card" data-enchant="${i}" ${cost===null||r.gold<cost||needsEffect&&!selected||state.restEnchantUsed?'disabled':''}><div class="deck-mini-val">${c.value}</div><div class="choice-desc">${c.tag} · ${cardDescription(c)} · ${cost===null?'불가':cost+' 골드'}</div></button>`}).join('')}</div><button id="back-rest" class="btn-secondary">뒤로</button></section>`;
     document.getElementById('back-rest').onclick=()=>{state.restUpgradeMode=false;renderRest();};
-    els.root.querySelectorAll('[data-enchant]').forEach(btn=>btn.onclick=()=>{const card=r.deck[Number(btn.dataset.enchant)],cost=enchantCost(card,action);if(cost===null||r.gold<cost||!applyEnchant(card,action,document.getElementById('enchant-effect')?.value))return;r.gold-=cost;state.restUpgradeMode=false;state.restEnchantUsed=true;showToast(label+' 완료 · '+cost+' 골드','good');updateHud();renderRest();});return;
+    els.root.querySelectorAll('[data-enchant-offer]').forEach(btn=>btn.onclick=()=>{const id=btn.dataset.enchantOffer;if(!state.restEnchantOffers.includes(id)||state.restEnchantUsed)return;state.restEnchantSelected=id;renderRest();});
+    els.root.querySelectorAll('[data-enchant]').forEach(btn=>btn.onclick=()=>{if(state.restEnchantUsed||needsEffect&&!state.restEnchantOffers.includes(state.restEnchantSelected))return;const card=r.deck[Number(btn.dataset.enchant)];if(!card)return;const cost=enchantCost(card,action);if(cost===null||r.gold<cost||!applyEnchant(card,action,needsEffect?state.restEnchantSelected:undefined))return;r.gold-=cost;state.restUpgradeMode=false;state.restEnchantUsed=true;showToast(label+' 완료 · '+cost+' 골드','good');updateHud();renderRest();});return;
   }
   if (state.restUpgradeMode) {
     els.root.innerHTML = `
@@ -1263,7 +1346,7 @@ function renderRest() {
           <div class="choice-desc">덱의 숫자 카드 1장을 선택해 값 +1 및 유연(±1) 특성을 부여합니다.</div>
         </button>
 
-        <button class="choice-card" id="btn-rest-enchant" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">인챈트</div><div class="choice-desc">효과 없는 카드에 효과 부여 (15 + 숫자 절댓값 × 4 골드)</div></button>
+        <button class="choice-card" id="btn-rest-enchant" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">인챈트</div><div class="choice-desc">무작위 효과 3종 중 1종 선택 후 카드에 부여 (15 + 숫자 절댓값 × 4 골드)</div></button>
         <button class="choice-card" id="btn-rest-enhance" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">효과 강화</div><div class="choice-desc">기존 효과 1회 강화 (20 + 숫자 절댓값 × 3 골드)</div></button>
         <button class="choice-card" id="btn-rest-cleanse" ${state.restEnchantUsed?'disabled':''}><div class="choice-title">저주 제거</div><div class="choice-desc">해주 가능한 저주만 제거, 좋은 효과 유지 (25 + 숫자 절댓값 × 3 골드)</div></button>
         <button class="choice-card" id="btn-rest-op">
@@ -1589,7 +1672,7 @@ function renderEnding(won) {
       <p style="color:var(--text-muted);max-width:52ch">
         ${
           won
-            ? '모든 수학적 시련과 복리 리치 Ω를 물리치고 완벽한 정리를 증명했습니다!'
+            ? '5층의 마지막 보스까지 물리치고 완벽한 정리를 증명했습니다!'
             : `${r.floor}층에서 체력이 다했습니다. 새로운 시드와 전략으로 다시 증명해 보세요.`
         }
       </p>
@@ -1610,6 +1693,40 @@ function renderEnding(won) {
 }
 
 // ==================== MODALS (DECK & GUIDE) ====================
+
+function selectEnemyTarget(idx){
+ const c=state.combat;if(state.enemyAnimating||!c?.enemies[idx]||c.enemies[idx].hp<=0)return;
+ c.targetIndex=idx;state.mode='attack';closeModal();renderCombat();
+}
+function statusRows(items){
+ return items.length?items.map(s=>`<div class="inspect-row ${s.kind==='debuff'?'negative':'positive'}"><div><strong>${s.name}</strong><span class="inspect-value">${s.value}</span></div><p>${s.detail}</p></div>`).join(''):'<p class="inspect-muted">현재 적용 중인 효과 없음.</p>';
+}
+function openEnemyInfo(idx){
+ const c=state.combat,e=c?.enemies[idx];if(!e||state.enemyAnimating)return;
+ const info=describeEnemy(e,c),type=e.isBoss?(e.traitType==='power_boss'?'화력형 보스':'기믹형 보스'):e.isElite?'정예':'일반';
+ const livePreview=state.tokens.length&&state.mode==='attack'?previewFormula(c,state.run,state.tokens,'attack',idx):null;
+ const hit=livePreview?.canCast?livePreview.hits?.find(h=>h.index===idx):null;
+ openModal(`<div class="enemy-inspector">
+ <div class="modal-header"><h3>적 상세 정보</h3><button class="hud-btn" data-close-modal>닫기 (Esc)</button></div>
+ <div class="inspect-hero"><div class="inspect-portrait">${renderEnemySvg(e.art,e.color)}</div><div class="inspect-hero-info"><span class="inspect-muted">${type} · ${c.turn}턴${e.isBoss?' · '+e.phase+'페이즈':''}</span><h2>${e.name}</h2><div class="hp-bar-track"><div class="hp-bar-fill" style="width:${Math.max(0,100*e.hp/e.maxHp)}%"></div></div><div class="inspect-stats"><span>♥ HP <b>${e.hp}/${e.maxHp}</b></span><span>🛡 방어도 <b>${e.shield}</b></span><span>⚔ 공격력 <b>${e.baseAtk+e.rampBonus}</b></span></div>${info.phaseLimit?`<p class="inspect-muted">다음 페이즈 경계 HP ${info.phaseLimit}</p>`:''}</div></div>
+ <section class="inspect-section"><h3>현재 버프 · 디버프</h3>${statusRows(info.active)}</section>
+ <section class="inspect-section"><h3>받는 피해 보정</h3><div class="inspect-row"><div><strong>현재 공통 피해 감소</strong><span class="inspect-value">${Math.round((1-info.baseFactor)*100)}%</span></div><p>선제 방호 및 강화 장갑만 적용한 값. 조건별 저항과 방어도는 별도입니다.</p></div>${info.vulnerability>1?'<div class="inspect-row negative"><strong>취약: 공격 위력 +50%</strong></div>':''}${info.res.map(x=>`<div class="inspect-row"><div><strong>${x.condition}</strong><span class="inspect-value">${x.multiplier===1?'100% (정상)':Math.round(x.multiplier*100)+'% ('+(x.multiplier<1?'감소 '+Math.round((1-x.multiplier)*100):'증가 '+Math.round((x.multiplier-1)*100))+'%)'}</span></div><p>공통 보정과 곱연산. 조건별 효과는 서로 다른 공격의 예시입니다.</p></div>`).join('')}${hit?`<div class="inspect-row"><strong>현재 입력한 수식의 예상 결과</strong><p>최종 위력 ${hit.damage} · 방어 흡수 ${hit.blocked||0} · HP 피해 ${hit.hpLoss}${hit.reflect?' · 반사 '+hit.reflect:''}${hit.apDrain?' · AP 강탈 최대 '+hit.apDrain:''}</p><p>${hit.badges.join(' · ')||'추가 보정 없음'}</p></div>`:''}</section>
+ <section class="inspect-section"><h3>이번 턴 예정 행동</h3>${e.hp<=0?'<p>처치됨</p>':info.actions.map(s=>`<p class="inspect-action">${s}</p>`).join('')||'<p>별도 행동 없음.</p>'}<p class="inspect-muted">아군 지원이나 새로운 수식에 의해 예정 행동은 바뀔 수 있습니다.</p></section>
+ <section class="inspect-section"><h3>고유 패시브 · 기믹</h3>${info.passives.map(x=>`<div class="inspect-row"><strong>${x.name}</strong><p>${x.detail}</p></div>`).join('')}</section>
+ <section class="inspect-section inspect-tips"><h3>공략 힌트</h3>${info.advice.map(s=>`<p>· ${s}</p>`).join('')||'<p>예정 행동을 확인하고 필요한 방어도를 확보하세요.</p>'}</section>
+ <section class="inspect-section"><h3>방어도 변화 기록 (최근 16건)</h3>${info.shieldHistory.length?info.shieldHistory.map(x=>`<div class="inspect-history"><span>${x.turn}턴 · ${x.reason}</span><b class="${x.delta>0?'gain':'loss'}">${x.delta>0?'+':''}${x.delta} → ${x.after}</b></div>`).join(''):'<p class="inspect-muted">이번 전투에서 방어도 변화 없음.</p>'}</section>
+ <div class="inspect-footer">${c.enemies.map((a,i)=>`<button class="inspect-btn ${i===idx?'selected':''}" data-inspect-next="${i}">${i+1}. ${a.name}</button>`).join('')}${e.hp>0?`<button class="btn-primary" id="inspect-select-target">공격 대상으로 지정</button>`:''}</div>
+ </div>`);
+ els.modalCard.scrollTop=0;
+ els.modalCard.querySelectorAll('[data-inspect-next]').forEach(b=>b.onclick=()=>openEnemyInfo(Number(b.dataset.inspectNext)));
+ els.modalCard.querySelector('#inspect-select-target')?.addEventListener('click',()=>selectEnemyTarget(idx));
+}
+function openPlayerInfo(){
+ const c=state.combat,r=state.run;if(!c||state.enemyAnimating)return;
+ openModal(`<div class="enemy-inspector"><div class="modal-header"><h3>플레이어 상세 상태</h3><button class="hud-btn" data-close-modal>닫기 (Esc)</button></div><div class="inspect-stats"><span>♥ HP <b>${r.hp}/${r.maxHp}</b></span><span>🛡 방어도 <b>${c.playerShield}</b></span><span>⚡ AP <b>${c.ap}</b></span></div><section class="inspect-section"><h3>버프 · 디버프 및 예약 효과</h3>${statusRows(describePlayer(c))}</section><section class="inspect-section"><h3>턴 종료 보너스</h3><p>현재 손패 ${c.hand.length}장 → 다음 턴 AP +${handSavingBonus(c.hand.length)}. 손패 2장당 +1, 최대 +2. 남은 카드는 버린 카드 더미로 이동합니다.</p></section><section class="inspect-section"><h3>보유 유물</h3>${r.relics.map(id=>`<div class="inspect-row"><strong>${RELICS[id].name}</strong><p>${RELICS[id].desc}</p></div>`).join('')}</section><section class="inspect-section"><h3>장착 전략</h3>${r.equippedStrategies.map(id=>`<div class="inspect-row"><strong>${STRATEGIES[id].name}</strong><p>${STRATEGIES[id].text}</p></div>`).join('')||'<p>없음</p>'}</section></div>`);
+ els.modalCard.scrollTop=0;
+}
+
 function openModal(html) {
   state.modalOpen = true;
   els.modalCard.innerHTML = html;

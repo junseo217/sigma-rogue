@@ -217,9 +217,9 @@ test('guard mode, relic synergies, and enemy trait multipliers work correctly', 
   assert.equal(combat.ap, apBefore+1); // zero base cost +1 gained
 });
 
-test('all 3 floors generate valid maps with boss nodes', () => {
+test('all 5 floors generate valid maps with boss nodes', () => {
   const rng = createRng('FLOORS3');
-  for (let floor = 1; floor <= 3; floor++) {
+  for (let floor = 1; floor <= 5; floor++) {
     const map = generateFloorMap(floor, rng);
     assert.equal(map.floor, floor);
     assert.equal(map.columns[6][0].type, 'boss');
@@ -345,7 +345,7 @@ import {generateCardRewards} from '../src/dungeon.js';
 import {LIMITS,addOrReplace} from '../src/inventory.js';
 test('length surcharge 6-9 +1, 10+ +2',()=>{for(const [n,cost] of [[1,0],[2,0],[3,0],[4,0],[5,0],[6,1],[7,1],[9,1],[10,2],[11,2]])assert.equal(formulaCost(Array.from({length:n},(_,i)=>num(1,'a'+i))).apCost,cost);});
 test('power boss stagger lasts only transition turn',()=>{const rng=createRng('STAGGER'),run=balanceRun(),c=createCombatState(run,['iron_axiom'],rng,true),en=c.enemies[0];en.maxHp=100;en.hp=51;c.hand=[{uid:'a',value:2}];castFormula(c,run,[num(2,'a')],'attack',0,rng);assert.equal(en.phase,2);assert.equal(en.staggerTurn,1);const dmg=en.intent.dmg;endPlayerTurn(c,run,rng);assert.equal(run.hp,100-Math.round(dmg*.25));const old=run.hp,second=en.intent;endPlayerTurn(c,run,rng);assert.equal(run.hp,old-second.dmg*(second.hits||1));});
-test('reward odds and inventory limits',()=>{const rng=createRng('REWARDS');let curses=0,aoes=0,effects=0;for(let i=0;i<500;i++){const cards=generateCardRewards(rng,3,i===0);if(i===0)assert.ok(cards.some(c=>c.aoe));assert.ok(cards.filter(c=>c.curse).length<=1);assert.ok(cards.some(c=>c.effect||c.aoe||c.flex||c.curse));curses+=cards.filter(c=>c.curse).length;aoes+=cards.filter(c=>c.aoe).length;effects+=cards.filter(c=>c.effect).length;}assert.ok(curses>60&&aoes>180&&effects>400);for(const k of ['deck','relics','strategies']){const list=Array.from({length:LIMITS[k]},(_,i)=>i);assert.equal(addOrReplace(list,k,99),false);assert.equal(addOrReplace(list,k,99,0),true);assert.equal(list.length,LIMITS[k]);assert.equal(list[0],99);}});
+test('reward odds and inventory limits',()=>{const rng=createRng('REWARDS');let curses=0,aoes=0,effects=0;for(let i=0;i<500;i++){const cards=generateCardRewards(rng,3,i===0);assert.ok(cards.filter(c=>c.aoe).length<=1);assert.ok(cards.filter(c=>c.curse).length<=1);assert.ok(cards.some(c=>c.effect||c.aoe||c.flex||c.curse));curses+=cards.filter(c=>c.curse).length;aoes+=cards.filter(c=>c.aoe).length;effects+=cards.filter(c=>c.effect).length;}assert.ok(curses>60&&aoes>45&&aoes<180&&effects>400);for(const k of ['deck','relics','strategies']){const list=Array.from({length:LIMITS[k]},(_,i)=>i);assert.equal(addOrReplace(list,k,99),false);assert.equal(addOrReplace(list,k,99,0),true);assert.equal(list.length,LIMITS[k]);assert.equal(list[0],99);}});
 test('AP return and draw effects once per card per turn',()=>{const rng=createRng('UTIL'),run=balanceRun(),c=createCombatState(run,['null_imp'],rng);c.enemies[0].hp=100;c.enemies[0].openingGuard=0;c.hand=[{uid:'a',value:1,effect:'unit_breath'},{uid:'b',value:2,effect:'modest_draw'}];c.drawPile=[{uid:'x',value:3}];assert.equal(previewFormula(c,run,[num(1,'a')],'guard',0).plan.ap,1);assert.equal(c.ap,3);castFormula(c,run,[num(1,'a')],'guard',0,rng);assert.equal(c.ap,4);castFormula(c,run,[num(2,'b')],'attack',0,rng);assert.equal(c.ap,4);assert.ok(c.hand.some(x=>x.uid==='x'));c.hand=[{uid:'a',value:1,effect:'unit_breath'}];assert.equal(previewFormula(c,run,[num(1,'a')],'guard',0).plan.ap,0);});
 test('status damage only on following player turn; count valid additions',()=>{const rng=createRng('STATUS'),run=balanceRun(),c=createCombatState(run,['divisor_bat'],rng);c.enemies[0].intent={type:'attack',dmg:0,poison:2,addMark:2};endPlayerTurn(c,run,rng);assert.equal(run.hp,100);assert.equal(c.poison,2);assert.equal(c.addMark,2);c.enemies[0].hp=100;c.hand=[1,1,1,1].map((value,i)=>({uid:'x'+i,value}));const tok=[num(1,'x0'),op('+'),num(1,'x1'),op('+'),num(1,'x2'),op('+'),num(1,'x3')];castFormula(c,run,tok,'attack',0,rng);assert.equal(c.turnAddCount,3);c.enemies[0].intent={type:'attack',dmg:0};endPlayerTurn(c,run,rng);assert.equal(run.hp,96);assert.equal(c.poison,1);assert.equal(c.addMark,0);});
 
@@ -400,4 +400,59 @@ test('factorial is consumed across turns and battles only after successful cast'
  c.enemies[0].intent={type:'attack',dmg:0};endPlayerTurn(c,run,rng);assert.equal(c.opCharges['!'],undefined);
  assert.equal(createCombatState(run,['null_imp'],rng).opCharges['!'],undefined);
  run.operators['!']=1;assert.equal(createCombatState(run,['null_imp'],rng).opCharges['!'],1);
+});
+
+import {removeRewardCard} from '../src/inventory.js';
+test('weighted bosses and normal enemy scaling without HP inflation',()=>{
+ const rng=createRng('BOSS WEIGHT');for(let f=1;f<=5;f++){let power=0;for(let k=0;k<1000;k++){if(['iron_axiom','vector_titan','infinity_beast'].includes(pickEncounterIds(f,'boss',rng)[0]))power++;}assert.ok(power>180&&power<320);}
+ const a=balanceRun(),b=balanceRun();a.floor=1;b.floor=3;
+ const ea=createCombatState(a,['prime_slime'],createRng('FLOOR')).enemies[0],eb=createCombatState(b,['prime_slime'],createRng('FLOOR')).enemies[0];
+ assert.equal(ea.hp,eb.hp);assert.equal(eb.baseAtk,ea.baseAtk+2);assert.equal(eb.shield,ea.shield+4);
+});
+test('parity reflection, preannounced evasion and AP drain agree with pure preview',()=>{
+ const rng=createRng('VARIETY'),run=balanceRun();let c=createCombatState(run,['parity_goblin'],rng);let en=c.enemies[0];en.hp=100;en.openingGuard=0;c.hand=[{uid:'a',value:3},{uid:'b',value:2}];c.playerShield=1;
+ let q=previewFormula(c,run,[num(3,'a')],'attack',0);assert.equal(q.hpLoss,3);assert.equal(q.hits[0].reflect,2);assert.equal(run.hp,100);castFormula(c,run,[num(3,'a')],'attack',0,rng);assert.equal(run.hp,99);
+ castFormula(c,run,[num(2,'b')],'attack',0,rng);assert.equal(en.blockOdd,false);
+ c=createCombatState(run,['modulo_wraith'],rng);en=c.enemies[0];en.hp=100;en.openingGuard=0;en.evadeReady=true;c.hand=[{uid:'a',value:4},{uid:'b',value:3},{uid:'c',value:2}];
+ q=previewFormula(c,run,[num(4,'a')],'attack',0);assert.equal(q.hpLoss,0);assert.equal(en.evadeReady,true);
+ assert.equal(previewFormula(c,run,[num(3,'b')],'attack',0).hpLoss,3);castFormula(c,run,[num(4,'a')],'attack',0,rng);assert.equal(en.evadeReady,false);assert.equal(en.hp,100);castFormula(c,run,[num(2,'c')],'attack',0,rng);assert.equal(en.hp,98);
+ c=createCombatState(run,['prime_sentinel_3'],rng);en=c.enemies[0];en.hp=100;en.openingGuard=0;c.hand=[{uid:'a',value:4},{uid:'b',value:4},{uid:'c',value:3}];
+ q=previewFormula(c,run,[num(4,'a')],'attack',0);assert.equal(q.hits[0].apDrain,1);assert.equal(c.ap,3);castFormula(c,run,[num(4,'a')],'attack',0,rng);assert.equal(c.ap,2);assert.equal(en.drainUsed,true);assert.equal(previewFormula(c,run,[num(4,'b')],'attack',0).hits[0].apDrain,0);assert.equal(previewFormula(c,run,[num(3,'c')],'attack',0).hpLoss,4);
+ c.ap=0;en.drainUsed=false;castFormula(c,run,[num(4,'b')],'attack',0,rng);assert.equal(c.ap,0);
+});
+test('reward removal is exclusive with acquisition or gold skip, minimum five',()=>{
+ const deck=Array.from({length:6},(_,i)=>({uid:'d'+i,value:i}));
+ assert.equal(removeRewardCard(deck,{cardPicked:true},0),null);
+ assert.equal(deck.length,6);
+ const reward={cardPicked:false,cardRemoved:false};
+ assert.equal(removeRewardCard(deck,reward,0).uid,'d0');assert.equal(deck.length,5);assert.equal(reward.cardPicked,true);assert.equal(reward.cardRemoved,true);
+ deck.push({uid:'new',value:1});assert.equal(removeRewardCard(deck,reward,0),null);
+ assert.equal(removeRewardCard(deck,{cardPicked:false},0).uid,'d1');assert.equal(removeRewardCard(deck,{cardPicked:false},0),null);
+});
+import {generateEnchantOffers,CARD_EFFECTS} from '../src/effects.js';
+test('enchant offers contain three distinct valid effects and are seed reproducible',()=>{
+ const a=createRng('ENCHANT'),b=createRng('ENCHANT'),seen=new Set();
+ for(let k=0;k<50;k++){const offers=generateEnchantOffers(a);assert.equal(offers.length,3);assert.equal(new Set(offers).size,3);assert.equal(offers.join(','),generateEnchantOffers(b).join(','));for(const id of offers){assert.ok(CARD_EFFECTS[id]);seen.add(id);}}
+ assert.ok(seen.size>3);
+});
+
+import {ENEMY_TEMPLATES,FLOOR_META,FLOOR_ENCOUNTER_POOLS,TOTAL_FLOORS} from '../src/gameData.js';
+import {describeEnemy,describePlayer,enemyActionNumbers} from '../src/enemyMechanics.js';
+test('five floor pools reuse monsters and increase difficulty',()=>{
+ assert.equal(TOTAL_FLOORS,5);assert.equal(FLOOR_META.length,5);
+ for(let f=1;f<=5;f++)for(const type of ['normal','elite','boss']){assert.ok(FLOOR_ENCOUNTER_POOLS[f][type].length>0);for(const enc of FLOOR_ENCOUNTER_POOLS[f][type])for(const id of enc)assert.ok(ENEMY_TEMPLATES[id.replace(/\+$/,'')]);}
+ const a=balanceRun(),b=balanceRun();a.floor=3;b.floor=5;
+ const x=createCombatState(a,['exponent_demon','omega_compound_lich'],createRng('FIVE')),y=createCombatState(b,['exponent_demon','omega_compound_lich'],createRng('FIVE'));
+ assert.ok(y.enemies[0].hp>x.enemies[0].hp&&y.enemies[0].baseAtk>x.enemies[0].baseAtk);assert.ok(y.enemies[1].hp>x.enemies[1].hp);assert.ok(!x.enemies[1].name.includes('FINAL'));assert.ok(y.enemies[1].name.includes('FINAL'));
+});
+test('codex describes every enemy and current resistance',()=>{
+ for(const id of Object.keys(ENEMY_TEMPLATES)){const c=createCombatState(balanceRun(),[id],createRng('INFO'+id));const info=describeEnemy(c.enemies[0],c);assert.ok(info.passives.length>0&&info.actions.length>0);assert.ok(info.baseFactor>=0&&info.baseFactor<=1);}
+ const c=createCombatState(balanceRun(),['sieve_sovereign'],createRng('CODEX')),e=c.enemies[0];assert.equal(describeEnemy(e,c).res[0].multiplier,1-.35*2);assert.equal(describeEnemy(e,c).res[1].multiplier,.65);
+ e.weakTurns=2;e.actionWeak=true;e.intent={type:'attack',dmg:20};assert.equal(enemyActionNumbers(e,c.turn).total,7);c.poison=3;assert.ok(describePlayer(c).some(s=>s.name==='독'&&s.value===3));
+});
+test('shield history records actual gain and absorption without preview side effects',()=>{
+ const rng=createRng('HISTORY'),run=balanceRun(),c=createCombatState(run,['modulo_wraith'],rng),e=c.enemies[0];e.hp=100;e.openingGuard=0;e.evadeReady=false;e.lastHit=3;c.hand=[{uid:'a',value:3}];
+ const q=previewFormula(c,run,[num(3,'a')],'attack',0);assert.equal(q.hpLoss,0);assert.equal(e.shieldHistory.length,0);
+ castFormula(c,run,[num(3,'a')],'attack',0,rng);assert.equal(e.shield,2);assert.equal(e.shieldHistory[0].delta,-3);assert.equal(e.shieldHistory[1].delta,5);assert.ok(e.shieldHistory[1].reason.includes('나머지'));assert.ok(c.lastCastEvents.some(x=>x.includes('방어도 +5')));
+ e.intent={type:'shield',shield:4,dmg:0};endPlayerTurn(c,run,rng);assert.equal(e.shield,6);assert.equal(e.shieldHistory[0].delta,4);assert.ok(c.lastTurnEvents.some(x=>x.includes('자신 방어 행동')));
 });

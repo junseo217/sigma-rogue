@@ -165,10 +165,13 @@ export const RELICS = {
   }
 };
 
+export const TOTAL_FLOORS=5;
 export const FLOOR_META = [
   { floor: 1, name: '1층 · 아리스메틱 지하실', subtitle: '사칙연산과 소수의 기초 증명' },
   { floor: 2, name: '2층 · 기하학의 미궁', subtitle: '제곱수와 모듈로의 대칭 세계' },
-  { floor: 3, name: '3층 · 무한의 첨탑', subtitle: '피보나치와 복리의 극한 시련' }
+  { floor: 3, name: '3층 · 무한의 첨탑', subtitle: '피보나치와 복리의 시련' },
+  { floor: 4, name: '4층 · 정리의 회랑', subtitle: '강화된 정리와 복합 전투' },
+  { floor: 5, name: '5층 · 공리의 성역', subtitle: '모든 증명을 잇는 최종 시련' }
 ];
 
 export const ENEMY_TEMPLATES = {
@@ -189,7 +192,7 @@ export const ENEMY_TEMPLATES = {
     name: '짝수 고블린',
     hpRange: [20, 26],
     traitName: '홀짝 반전',
-    traitDesc: '처음 홀수 피해 50% 감소. 감소되지 않은 양수 공격 후 반전.',
+    traitDesc: '처음에는 홀수 공격에 반사 피해 2(방어 가능). 반대 홀짝의 양수 공격을 받으면 반사 조건이 바뀜.',
     traitType: 'even_weak',
     baseAtk: 8,
     art: 'polygon',
@@ -274,7 +277,7 @@ export const ENEMY_TEMPLATES = {
     name: '모듈로 망령',
     hpRange: [29, 38],
     traitName: '잔여의 저주',
-    traitDesc: '직전 공격과 mod 4 나머지가 같으면 피해 60% 감소, 방어도 +5.',
+    traitDesc: '매 턴 시작 25% 확률로 첫 공격을 무효화하는 회피 준비. 결과를 4로 나눈 나머지가 3이면 관통. 같은 나머지의 연속 공격에 방어도 +5.',
     traitType: 'mod_weak',
     modBase: 4,
     modRem: 3,
@@ -324,7 +327,7 @@ export const ENEMY_TEMPLATES = {
     name: '무한 소수 골렘',
     hpRange: [53, 61],
     traitName: '수의 적응',
-    traitDesc: '같은 수 반복 공격 피해 80% 감소. 직전 결과와 서로소인 2 이상 수에 피해 25% 증가.',
+    traitDesc: '턴당 첫 HP 피해에 AP 1 강탈. 직전 공격 결과와 서로소인 2 이상 수로 공격하면 강탈을 피하고 피해 25% 증가.',
     traitType: 'prime_armor',
     baseAtk: 14,
     art: 'polygon',
@@ -365,7 +368,9 @@ Object.assign(ENEMY_TEMPLATES,{
 export const FLOOR_ENCOUNTER_POOLS = {
  1:{normal:[['prime_slime'],['parity_goblin'],['divisor_bat'],['null_imp'],['prime_slime','parity_goblin'],['null_imp','divisor_bat'],['prime_slime','null_imp']],elite:[['modulo_sentinel']],boss:[['sieve_sovereign'],['iron_axiom']]},
  2:{normal:[['square_gargoyle'],['fibonacci_hydra'],['modulo_wraith'],['square_gargoyle+'],['fibonacci_hydra+'],['modulo_wraith+'],['square_gargoyle','fibonacci_hydra'],['parity_goblin','null_imp'],['modulo_wraith','divisor_bat']],elite:[['euclid_warden']],boss:[['pascal_colossus'],['vector_titan']]},
- 3:{normal:[['exponent_demon+'],['prime_sentinel_3+'],['fibonacci_hydra+'],['exponent_demon'],['prime_sentinel_3'],['fibonacci_hydra','modulo_wraith'],['exponent_demon','prime_sentinel_3'],['square_gargoyle','exponent_demon'],['prime_slime','modulo_wraith','fibonacci_hydra'],['null_imp','parity_goblin','divisor_bat','prime_slime']],elite:[['laplace_avatar']],boss:[['omega_compound_lich'],['infinity_beast']]}
+ 3:{normal:[['exponent_demon+'],['prime_sentinel_3+'],['fibonacci_hydra+'],['exponent_demon'],['prime_sentinel_3'],['fibonacci_hydra','modulo_wraith'],['exponent_demon','prime_sentinel_3'],['square_gargoyle','exponent_demon'],['prime_slime','modulo_wraith','fibonacci_hydra'],['null_imp','parity_goblin','divisor_bat','prime_slime']],elite:[['laplace_avatar']],boss:[['omega_compound_lich'],['infinity_beast']]},
+ 4:{normal:[['exponent_demon+'],['prime_sentinel_3+'],['modulo_wraith+','divisor_bat'],['square_gargoyle+','fibonacci_hydra'],['exponent_demon','prime_sentinel_3'],['fibonacci_hydra','modulo_wraith','prime_slime'],['parity_goblin','null_imp','divisor_bat','square_gargoyle']],elite:[['euclid_warden'],['laplace_avatar']],boss:[['pascal_colossus'],['vector_titan']]},
+ 5:{normal:[['exponent_demon+'],['prime_sentinel_3+'],['exponent_demon+','modulo_wraith'],['prime_sentinel_3+','square_gargoyle'],['fibonacci_hydra+','exponent_demon'],['modulo_wraith','prime_sentinel_3','divisor_bat'],['square_gargoyle','fibonacci_hydra','null_imp','parity_goblin']],elite:[['laplace_avatar'],['euclid_warden']],boss:[['omega_compound_lich'],['infinity_beast']]}
 };
 
 export const MYSTERY_EVENTS = [

@@ -2,7 +2,7 @@
 
 import { ENEMY_TEMPLATES } from './gameData.js';
 import { planEffects, applyEffectPlan, applyEndTurnEffects, activatesAoe } from './effects.js';
-import { initEnemy, planEnemyHit, updateBossPhase, chooseBan, blockedOperator, applyNonAttackProof } from './enemyMechanics.js';
+import { initEnemy, planEnemyHit, updateBossPhase, chooseBan, blockedOperator, applyNonAttackProof, changeEnemyShield, rememberShieldChange, enemyActionNumbers } from './enemyMechanics.js';
 import { formulaCost, scaledPower, handSavingBonus } from './balance.js';
 import {
   evaluateTokens,
@@ -33,11 +33,13 @@ export function shuffleWithRng(arr, rng) {
   return copy;
 }
 
-export function createEnemyInstance(templateId, rng, index, count=1) {
+export function createEnemyInstance(templateId, rng, index, count=1, floor=1) {
   const enhanced=templateId.endsWith('+');
   const tpl = ENEMY_TEMPLATES[enhanced?templateId.slice(0,-1):templateId];
   const [minHp, maxHp] = tpl.hpRange;
-  const hp = minHp + Math.floor(rng() * (maxHp - minHp + 1));
+  const rawHp = minHp + Math.floor(rng() * (maxHp - minHp + 1));
+  const hpScale=floor>=4?(tpl.isBoss?(floor===4?1.5:1.3):tpl.isElite?(floor===4?1.2:1.35):(floor===4?1.1:1.2)):1;
+  const hp=Math.round(rawHp*hpScale);
   const enemy = {
     uid: `${templateId}-${index}-${Math.floor(rng() * 10000)}`,
     ...tpl,
@@ -53,7 +55,11 @@ export function createEnemyInstance(templateId, rng, index, count=1) {
     intent: null
   };
   if(enhanced)enemy.name='강화 · '+enemy.name;
+  if(enemy.isBoss)enemy.name=enemy.name.replace(/^(FINAL BOSS|BOSS) · /,floor>=5?'FINAL BOSS · ':'BOSS · ');
+  enemy.shieldHistory=[];enemy.floor=floor;enemy.hpScale=hpScale;
   initEnemy(enemy,count,rng);
+  if(!enemy.isBoss&&!enemy.isElite){const depth=Math.max(0,Math.min(4,(floor||1)-1));enemy.depthAtk=depth;enemy.depthShield=depth*2;enemy.baseAtk+=depth;changeEnemyShield(enemy,depth*2,'고층 강화',1);}
+  else if(floor>=4){enemy.depthAtk=enemy.isBoss?(floor===4?5:4):(floor===4?2:4);enemy.baseAtk+=enemy.depthAtk;}
   enemy.intent = computeNextIntent(enemy, 1, rng);
   return enemy;
 }
@@ -84,7 +90,7 @@ export function computeNextIntent(e,turn,rng){
 }
 
 export function createCombatState(runState, encounterIds, rng, isEliteOrBoss = false) {
-  const enemies = encounterIds.map((id, i) => createEnemyInstance(id, rng, i, encounterIds.length));
+  const enemies = encounterIds.map((id, i) => createEnemyInstance(id, rng, i, encounterIds.length, runState.floor||1));
   const deckClone = runState.deck.map((c, idx) => ({
     ...c,
     uid: c.uid || `card-${idx}-${c.value}`,
@@ -96,7 +102,7 @@ export function createCombatState(runState, encounterIds, rng, isEliteOrBoss = f
     enemies,
     targetIndex: 0,
     playerShield: 0,
-    poison:0,addMark:0,turnAddCount:0,markNext:0,lastTurnEvents:[],
+    poison:0,addMark:0,turnAddCount:0,markNext:0,lastTurnEvents:[],lastCastEvents:[],
     ap: 3 + (runState.relics.includes('abacus_core') ? 1 : 0),
     maxAp: 3,
     drawPile: shuffleWithRng(deckClone, rng),
@@ -338,29 +344,32 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
     combat.ap += 1;
     drawCards(combat, 1, rng);
     const msg = `⚖️ 영원소 명상 [${formatTokensText(tokens)} = 0]: 방어도 +6, AP +1, 드로우 +1`;
-    combat.logs.unshift(msg);
+    combat.logs.unshift(msg,...events);combat.lastCastEvents=[msg,...events];
     return { ok: true, events: [msg, ...events], isZero: true };
   }
 
   if (mode === 'guard') {
     combat.playerShield += preview.shieldGain;
     const msg = `🛡️ 방어 연성 [${formatTokensText(tokens)} = ${ctx.value}]: 방어도 +${preview.shieldGain}`;
-    combat.logs.unshift(msg);
+    combat.logs.unshift(msg,...events);combat.lastCastEvents=[msg,...events];
     return { ok: true, events: [msg, ...events], shieldGain: preview.shieldGain };
   }
 
   let pythagoras=false,totalDamage=0,anyQed=false;
   for(const h of preview.hits){
    const enemy=combat.enemies[h.index];
+   const oldShield=enemy.shield;
    Object.assign(enemy,h.changes);
-   if(h.clearShield)enemy.shield=0;
-   if(!h.pierces&&!h.qed)enemy.shield=Math.max(0,enemy.shield-h.damage);
+   if(enemy.shield!==oldShield)rememberShieldChange(enemy,enemy.shield-oldShield,h.badges.filter(b=>b.includes('방어도')).join(' / ')||'고유 기믹',combat.turn,events);
+   if(h.clearShield)changeEnemyShield(enemy,-enemy.shield,h.badges.filter(b=>/파괴|해제/.test(b)).join(' / ')||'방벽 파괴',combat.turn,events);
+   if(!h.pierces&&!h.qed)changeEnemyShield(enemy,-h.damage,'공격 피해 흡수',combat.turn,events);
    enemy.hp=Math.max(0,enemy.hp-h.hpLoss);
    totalDamage+=h.hpLoss;
    combat.stats.maxSingleDamage=Math.max(combat.stats.maxSingleDamage,h.hpLoss);
    runState.bestDamage=Math.max(runState.bestDamage,h.hpLoss);
    if(h.qed){anyQed=true;combat.stats.qedKills++;runState.totalQedKills++;runState.gold+=20;combat.ap++;events.push('Q.E.D. 정확 처치: 골드 +20, AP +1');}
    if(h.reflect>0){dealDamageToPlayer(combat,runState,h.reflect);events.push(enemy.name+' 반사 피해 '+h.reflect);}
+   if(h.apDrain){const lost=Math.min(combat.ap,h.apDrain);combat.ap-=lost;events.push(enemy.name+' 공명 강탈: AP -'+lost);}
    if(enemy.hp>0){
     if(h.ctx.isDivisor&&runState.relics.includes('divisor_chain'))enemy.weakTurns=Math.max(enemy.weakTurns,2);
     if(h.ctx.isSquare&&runState.relics.includes('pythagoras_tablet'))pythagoras=true;
@@ -371,7 +380,7 @@ export function castFormula(combat, runState, tokens, mode, targetIndex, rng) {
   }
   if(pythagoras)combat.playerShield+=6;
   const msg='['+formatTokensText(tokens)+' = '+ctx.value+'] '+(preview.aoe?'광역 ':'')+'총 HP 피해 '+totalDamage;
-  combat.logs.unshift(msg,...events);
+  combat.logs.unshift(msg,...events);combat.lastCastEvents=[msg,...events];
   const alive=combat.enemies.findIndex(e=>e.hp>0);
   if(runState.hp<=0){combat.finished=true;combat.victory=false;}
   else if(alive===-1){combat.finished=true;combat.victory=true;}
@@ -399,23 +408,23 @@ export function endPlayerTurn(combat, runState, rng) {
   for (const enemy of combat.enemies) {
     if (enemy.hp <= 0) continue;
     const intent=enemy.intent;
-    const mult=(enemy.weakTurns>0?.65:1)*(enemy.actionWeak?.5:1)*(enemy.staggerTurn===combat.turn?.25:1);
+    const action=enemyActionNumbers(enemy,combat.turn);
     const allies=combat.enemies.filter(e=>e.hp>0&&e!==enemy);
-    if(intent.type==='support'){const ally=allies.sort((a,b)=>a.shield-b.shield)[0]||enemy;ally.shield+=intent.shield;events.push(enemy.name+' → '+ally.name+' 방어도 +'+intent.shield);}
+    if(intent.type==='support'){const ally=allies.sort((a,b)=>a.shield-b.shield)[0]||enemy;changeEnemyShield(ally,intent.shield,enemy.name+' 지원',combat.turn,events);}
     else if(intent.type==='buff'){const ally=allies[0]||enemy;ally.rampBonus+=1;ally.intent=computeNextIntent(ally,combat.turn,rng);events.push(enemy.name+' 아군 공격력 +1');}
-    else if(intent.type==='shield'){enemy.shield+=intent.shield;}
+    else if(intent.type==='shield'){changeEnemyShield(enemy,intent.shield,'자신 방어 행동',combat.turn,events);}
     else {
-      const hits=intent.type==='multi_attack'?Math.max(1,intent.hits-enemy.reducedHits):1;
-      if(intent.dmg>0){const incoming=Math.max(0,Math.round(intent.dmg*mult));for(let h=0;h<hits;h++)dealDamageToPlayer(combat,runState,incoming);events.push(enemy.name+' 공격 '+incoming+'×'+hits);}
-      if(intent.shield)enemy.shield+=intent.shield;
+      const hits=action.hits;
+      if(intent.dmg>0){const incoming=action.each;for(let h=0;h<hits;h++)dealDamageToPlayer(combat,runState,incoming);events.push(enemy.name+' 공격 '+incoming+'×'+hits);}
+      if(intent.shield)changeEnemyShield(enemy,intent.shield,'공격과 함께 방어',combat.turn,events);
       if(intent.type==='noise_attack'){combat.discardPile.push({uid:'noise-'+combat.turn+'-'+enemy.uid,value:-3,tag:'교란',kind:'curse',noise:true,note:'0 이상의 수식에 사용하면 전투 중 소멸',tweakDelta:0});events.push(enemy.name+' 교란 카드(-3) 생성');}
     }
     if(intent.poison){combat.poison=Math.min(9,combat.poison+intent.poison);events.push(enemy.name+' 독 '+intent.poison+' 부여 (다음 턴 종료부터)');}
     if(intent.addMark){combat.markNext=Math.min(6,combat.markNext+intent.addMark);events.push(enemy.name+' 덧셈 저주 '+intent.addMark+' 부여 (다음 턴 3회 이상 사용 시)');}
-    if(enemy.id==='square_gargoyle'&&!enemy.skipArmor)enemy.shield+=6;
+    if(enemy.id==='square_gargoyle'){if(!enemy.skipArmor)changeEnemyShield(enemy,6,'기하 장갑: 행동 후',combat.turn,events);else events.push(enemy.name+' 기하 장갑 차단: 방어도 획득 없음');}
     if(enemy.id==='fibonacci_hydra'){const fib=[1,1,2,3,5,8,13];enemy.rampBonus+=fib[Math.min(enemy.hydraStep,fib.length-1)];enemy.hydraStep++;}
     if(enemy.id==='exponent_demon')enemy.rampBonus+=1+Math.min(combat.turn,3);
-    if(enemy.id==='modulo_sentinel'&&combat.turn%2===0){enemy.shield+=15;enemy.modRem=Math.floor(rng()*5);}
+    if(enemy.id==='modulo_sentinel'&&combat.turn%2===0){changeEnemyShield(enemy,15,'합동 방패: 짝수 턴',combat.turn,events);enemy.modRem=Math.floor(rng()*5);events.push(enemy.name+' 새 합동 조건: 나머지 '+enemy.modRem);}
     if(enemy.id==='omega_compound_lich'&&enemy.phase===1){if(!enemy.regenStopped){const heal=Math.ceil(enemy.hp*.1);enemy.hp=Math.min(enemy.maxHp,enemy.hp+heal);events.push(enemy.name+' 복리 회복 '+heal);}enemy.rampBonus++;}
     enemy.skipArmor=false;enemy.actionWeak=false;enemy.reducedHits=0;enemy.guardSeen=false;enemy.attackSeen=false;enemy.regenStopped=false;
     if (enemy.weakTurns > 0) enemy.weakTurns -= 1;
@@ -449,6 +458,7 @@ export function endPlayerTurn(combat, runState, rng) {
 
   for (const enemy of combat.enemies) {
     if (enemy.hp > 0) {
+      enemy.drainUsed=false;if(enemy.id==='modulo_wraith')enemy.evadeReady=rng()<.25;
       if(enemy.id==='laplace_avatar'){const ops=Object.keys(combat.opCharges).filter(o=>combat.opCharges[o]>0);enemy.predicted=ops[Math.floor(rng()*ops.length)]||'+';}
       if(enemy.id==='omega_compound_lich'&&enemy.phase===2)chooseBan(enemy,combat,rng);
       enemy.intent = computeNextIntent(enemy, combat.turn, rng);
