@@ -54,11 +54,11 @@ CLI로는 저장소 루트에서 `npx vercel --prod`.
 
 - 제단 인챈트는 진입 시 시드 기반 무작위 효과 3종을 중복 없이 제시. 그중 하나만 선택하여 적용하며 뒤로 가도 후보는 유지. 비용·강화·해주 규칙 유지.
 
-### UI 아트
+### UI 디자인
 
-프레임, 양피지, 문장 타일은 Hypnobius의 [Dark Ages UI v1.0](https://hypnobius.itch.io/)에서 가져왔습니다. 원본 에셋의 라이선스는 [라이선스 파일](assets/dark-ages/LICENSE.txt)을 참고하세요.
+"Arcane Codex" 디자인 시스템: 색·글꼴·간격·모서리·그림자·모션 토큰과 컴포넌트 규칙은 [docs/design-system.md](docs/design-system.md)에 정리되어 있으며, 구현은 `styles.css` 한 파일입니다.
 
-한글 픽셀 폰트는 이민서의 [Galmuri11](https://github.com/quiple/galmuri)입니다. [SIL 오픈 폰트 라이선스 1.1](assets/fonts/Galmuri-OFL.md)이 적용됩니다.
+글꼴(모두 SIL OFL 1.1, jsDelivr CDN): [Pretendard](https://github.com/orioncactus/pretendard) (본문), [Noto Serif KR](https://fonts.google.com/noto/specimen/Noto+Serif+KR) (제목), [Cinzel](https://fonts.google.com/specimen/Cinzel) (로고·숫자).
 
 ### 전투 정보 및 5층 확장
 - 적 그림/카드를 클릭하면 상세 창: 현재 버프·디버프, 공통/조건별 피해 보정, 현재 수식 예상 피해, 예정 행동, 전체 페이즈 기믹, 공략 힌트, 방어도 획득·흡수 기록(최근 16건). 별도 공격 대상 지정 버튼. 내 상태 창에서 유물·패시브 확인.

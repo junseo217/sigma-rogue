@@ -488,7 +488,7 @@ function drawMapEdges() {
 
         lines.push(
           `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${
-            active ? '#27656b' : '#80644980'
+            active ? 'rgba(227, 194, 122, 0.85)' : 'rgba(226, 205, 160, 0.16)'
           }" stroke-width="${active ? 3 : 2}" stroke-dasharray="${active ? 'none' : '5 5'}" />`
         );
       }
@@ -549,7 +549,7 @@ function enterMapNode(nodeId) {
 
 // ==================== COMBAT SCREEN ====================
 // Dark Ages palette tint for enemy line art (keeps gameData colors as keys).
-const ENEMY_TINT = { '#a78bfa': '#a58ac4', '#38bdf8': '#7fa9cf', '#34d399': '#93b56b', '#fb7185': '#d0664f', '#fbbf24': '#dcc47c', '#c084fc': '#b98ad0' };
+const ENEMY_TINT = { '#a78bfa': '#b79cff', '#38bdf8': '#6cb4ee', '#34d399': '#6fd09a', '#fb7185': '#f0716f', '#fbbf24': '#e3c27a', '#c084fc': '#c9a2ff' };
 
 function renderEnemySvg(art, color) {
   color = ENEMY_TINT[color] || color;
