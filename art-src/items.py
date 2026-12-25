@@ -166,8 +166,43 @@ def digits(size, r, line, pad=2):
             if i == 12: U_, V_ = s.x - cx, s.y - y; a |= ((abs(U_ - V_) <= t + .5) | (abs(U_ + V_) <= t + .5)) & (abs(U_) <= k)
         if line: o = contour(a); o |= roll(o, 1, 0); s.flat(o & ~a, *line)
         if r in ('ink', 'gown'): s.flat(a, r, 0 if r == 'ink' else 1)
-        else: s.shade(a, r, np.clip(.99 - (s.y - pad) / h * .5, 0, .99), 2, 5); s.flat(a & ~roll(a, 1, 0), r, 9)
+        else: s.shade(a, r, np.clip(.99 - (s.y - pad) / h * .5, 0, .99), min(2, R.n[r] - 3), R.n[r] - 1 if R.n[r] < 7 else 5); s.flat(a & ~roll(a, 1, 0), r, R.n[r] - 1)
     return s.layer(), W_, H_
+
+def tight(s):
+    """빈 가장자리를 잘라 낸 그림."""
+    L = s.layer(); ys, xs = np.where(L.a); o = Layer(int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)); o.c = L.c[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; o.a = L.a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; return o
+def glyph(t, r='gold', size=20, line=None):
+    """연산자 글자."""
+    m = letters(t, size, True, SM); h, w = m.shape; s = P(w + 4, h + 4); a = np.zeros((s.h, s.w), bool); a[2:2 + h, 2:2 + w] = m
+    if line: o = contour(a); s.flat((o | roll(o, 1, 0)) & ~a, *line)
+    n = R.n[r] - 1; s.shade(a, r, np.clip(.98 - (s.y - 2) / h * .5, 0, .99), n - 3, n); s.flat(a & ~roll(a, 1, 0), r, n); return tight(s)
+def logo(t, size=58, deep=5):
+    """제목. 금박 글자에 자두색 두께를 아래로 준다."""
+    m = letters(t, size, True, SM); h, w = m.shape; p = 5; s = P(w + p * 2, h + p * 2 + deep); a = np.zeros((s.h, s.w), bool); a[p:p + h, p:p + w] = m; body = a.copy()
+    for i in range(1, deep + 1): body |= roll(a, i, 0)
+    o = contour(contour(body)) | contour(body); s.flat(o, 'ink', 0); s.flat(body & ~a, 'gown', 1); s.flat(body & ~a & roll(a, 1, 0), 'gown', 0); v = (s.y - p) / h; s.shade(a, 'gold', np.clip(.95 - abs(v - .42) * .9 + (v < .42) * .12 + (s.noise(14, 5, 4) - .5) * .12, 0, .99), 1, R.n['gold'] - 1)
+    e = a & ~roll(a, 1, 0); s.flat(e, 'gold', R.n['gold'] - 1); s.flat(a & ~roll(a, -1, 0), 'gold', 1); return tight(s)
+def door(i, state):
+    """문 64x88. state: 0 닫힘, 1 염소, 2 보물."""
+    s = P(64, 88); x, a = 31.5, 31; X_, Y_ = s.x, s.y; r = ('red', 'verd', 'blue')[i]; m = (abs(X_ - x) < 25) & (Y_ < 86) & ((Y_ > a) | (np.hypot(X_ - x, Y_ - a) < 25)); f = (abs(X_ - x) < 31) & (Y_ < 88) & ((Y_ > a) | (np.hypot(X_ - x, Y_ - a) < 31)); s.part(f, 'stone', .62 - (X_ - x) * .006 + (np.floor((Y_ + abs(X_ - x)) / 9) % 2) * .10, 1, 4)
+    if state == 0:
+        s.part(m, r, .55 - (X_ - x) * .006 + (np.floor((X_ - x + 60) / 8) % 2) * .10, 1, 3); [s.part(s.rect(x - 25, y, x + 25, y + 3) & m, 'gold', .6 - (X_ - x) * .006, 1, 4) for y in (36, 74)]; s.disc((x + 18, 60), 3, 'gold', .7, 1, 5); s.disc((x, 54), 11, 'gold', .5, 1, 4); s.disc((x, 54), 8.6, 'dark', .4, 0, 1); s.text(str(i + 1), x + .5, 46, 'gold', 4, 16, align='center', bold=True); return s.layer()
+    d = np.hypot(X_ - x, (Y_ - 52) * .8); s.shade(m, 'dark' if state == 1 else 'gold', np.clip((.55 if state == 1 else 1.05) - d / 60 + (s.noise(8, 8, 3) - .5) * .2, 0, .99), 0, 2 if state == 1 else R.n['gold'] - 1); l = m & (X_ < x - 18); s.part(l, r, .5, 1, 3)
+    if state == 1:
+        [s.bar((x + k, 48), (x + k * 2.2, 36), 3, 'clay', .8, v=.6, hi=4) for k in (-5, 5)]; s.part(s.poly([(x - 24, 50), (x - 9, 48), (x - 9, 56)]) | s.poly([(x + 24, 50), (x + 9, 48), (x + 9, 56)]), 'bone', .5, 1, 3); s.disc((x, 72), 17, 'bone', .62, 1, 3, ry=15); s.part(s.poly([(x - 10, 46), (x + 10, 46), (x + 7, 68), (x, 72), (x - 7, 68)]), 'bone', .85, 1, 4); s.flat(s.rect(x - 6, 53, x - 4, 55) | s.rect(x + 4, 53, x + 6, 55), 'dark', 0); s.part(s.ell(x, 67, 5, 3.4), 'rose', .7, 1, 3); s.part(s.poly([(x - 3, 71), (x + 3, 71), (x, 80)]), 'bone', .7, 1, 3)
+    else:
+        o = relic('golden_compass'); s.part(s.poly([(x - 14, 72), (x + 14, 72), (x + 18, 86), (x - 18, 86)]), 'stone', .8, 1, 4); L = s.layer(); q = L.a; yy, xx = np.where(o.a); L.c[yy + 40, xx + 17] = o.c[yy, xx]; L.a[yy + 40, xx + 17] = True; return L
+    return s.layer()
+def extra():
+    from hud import bead
+    d = {}
+    for k, r, on in (('b-hp', 'red', 1), ('b-ap', 'gold', 1), ('b-sh', 'steel', 1), ('b-off', 'dark', 0)): s = P(14, 12); bead(s, 6.5, 5.5, r, bool(on), 6.4, 5.6); d[k] = tight(s)
+    for k, r in (('disc-red', 'red'), ('disc-blue', 'ink')): s = P(28, 28); s.disc((13.5, 13.5), 12.5, 'bron', .6, 1, 4); s.disc((13.5, 13.5), 10.5, r, .42, 0, 2 if r == 'red' else 3); d[k] = tight(s)
+    for k, t in {'add': '+', 'sub': '-', 'mul': '×', 'div': '÷', 'mod': 'mod', 'pow': '^', 'sqrt': '√', 'fac': '!', 'lp': '(', 'rp': ')'}.items(): d['o-' + k] = glyph(t, 'steel' if k in ('lp', 'rp') else 'gold', 15 if k == 'mod' else 20)
+    for i in range(3): d.update({f'd-{i}-{st}': door(i, st) for st in range(3)})
+    q = shadow(); m_ = Layer(64, 11); yy, xx = np.mgrid[0:11, 0:64]; dd = np.hypot((xx - 31.5) / 31.5, (yy - 5) / 5.4); m_.a = (dd < .72) | ((dd < 1) & ((xx + yy) % 2 == 0)); m_.c[:] = rgb('#120e24'); d['shadow-s'] = m_
+    d['o-eq'] = glyph('=', 'steel'); d['o-q'] = glyph('?', 'steel'); d['o-slash'] = glyph('/', 'steel'); d['o-bad'] = glyph('×', 'red'); return d
 
 # ---- 틀(9조각) ----
 def frame9(kind):
