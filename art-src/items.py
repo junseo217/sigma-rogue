@@ -199,7 +199,7 @@ def extra():
     d = {}
     for k, r, on in (('b-hp', 'red', 1), ('b-ap', 'gold', 1), ('b-sh', 'steel', 1), ('b-off', 'dark', 0)): s = P(14, 12); bead(s, 6.5, 5.5, r, bool(on), 6.4, 5.6); d[k] = tight(s)
     for k, r in (('disc-red', 'red'), ('disc-blue', 'ink')): s = P(28, 28); s.disc((13.5, 13.5), 12.5, 'bron', .6, 1, 4); s.disc((13.5, 13.5), 10.5, r, .42, 0, 2 if r == 'red' else 3); d[k] = tight(s)
-    for k, t in {'add': '+', 'sub': '-', 'mul': '×', 'div': '÷', 'mod': 'mod', 'pow': '^', 'sqrt': '√', 'fac': '!', 'lp': '(', 'rp': ')'}.items(): d['o-' + k] = glyph(t, 'steel' if k in ('lp', 'rp') else 'gold', 15 if k == 'mod' else 20)
+    for k, t in {'add': '+', 'sub': '-', 'mul': '×', 'div': '÷', 'mod': 'mod', 'pow': '^', 'sqrt': '√', 'fac': '!', 'lp': '(', 'rp': ')'}.items(): d['o-' + k] = glyph(t, 'steel' if k in ('lp', 'rp') else 'gold', 11 if k == 'mod' else 20)
     for i in range(3): d.update({f'd-{i}-{st}': door(i, st) for st in range(3)})
     q = shadow(); m_ = Layer(64, 11); yy, xx = np.mgrid[0:11, 0:64]; dd = np.hypot((xx - 31.5) / 31.5, (yy - 5) / 5.4); m_.a = (dd < .72) | ((dd < 1) & ((xx + yy) % 2 == 0)); m_.c[:] = rgb('#120e24'); d['shadow-s'] = m_
     d['o-eq'] = glyph('=', 'steel'); d['o-q'] = glyph('?', 'steel'); d['o-slash'] = glyph('/', 'steel'); d['o-bad'] = glyph('×', 'red'); return d

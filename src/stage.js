@@ -15,7 +15,7 @@ export function fit(need = 380) {
   else while ((W * dpr) / (s + 1) >= 600 && (H * dpr) / (s + 1) >= 300) s += 1;
   view.px = s / dpr;
   // 손가락과 눈이 닿는 조작부는 너무 작아지지 않게 따로 정수 배율을 갖는다.
-  view.ux = view.px < 1.34 ? Math.max(1, Math.round(1.5 * dpr)) / dpr : compact ? Math.max(1, Math.floor(2 * dpr)) / dpr : view.px;
+  view.ux = view.px < 1.34 ? Math.max(1, Math.round((!compact && H < 480 ? 1.3 : 1.5) * dpr)) / dpr : compact ? Math.max(1, Math.floor(2 * dpr)) / dpr : view.px;
   if (compact && W < 480) view.ux = Math.max(1, Math.round(1.5 * dpr)) / dpr;
   view.vw = W / view.px; view.vh = H / view.px; view.compact = compact;
   const r = document.documentElement;
@@ -23,7 +23,7 @@ export function fit(need = 380) {
   r.style.setProperty('--ux', view.ux + 'px');
   // 무대 배경은 350칸이라 화면이 높으면 남는 높이를 조작판이 가져간다.
   const uh = H / view.ux;
-  r.style.setProperty('--console', Math.round(uh >= 345 ? Math.max(98, uh - 350) : Math.max(78, uh - 250)));
+  r.style.setProperty('--console', Math.round(uh >= 345 ? Math.max(98, uh - 350) : Math.max(84, uh - 250)));
   r.classList.toggle('is-compact', compact);
   r.classList.toggle('is-short', !compact && uh < 345);
 }
@@ -127,7 +127,7 @@ export const quake = (delay = 0) => { shake = now() + delay; };
 let stage = null, spots = {}, sprites = [];
 /** 배우를 무대에 세운다. 겹치지 않으면 고르게, 넘치면 앞뒤로 어긋나게 겹친다. */
 export function mount(el) {
-  stage = el; const p = view.px, W = el.clientWidth / p, H = el.clientHeight / p, foot = Math.round(Math.max(54, (view.compact ? 58 : 54) * (view.compact ? 1 / p : view.ux / p)));
+  stage = el; const p = view.px, W = el.clientWidth / p, H = el.clientHeight / p, crowd = el.querySelectorAll('.actor.foe').length > 2, foot = Math.round(Math.max(54, view.compact ? (crowd ? 84 : 66) / p : 54 * view.ux / p));
   el.style.setProperty('--foot', foot); el.appendChild(canvas);
   canvas.width = Math.ceil(W); canvas.height = Math.ceil(H);
   const mid = Math.round(W / 2), ground = Math.round(H - foot); spots = {};
@@ -139,10 +139,12 @@ export function mount(el) {
   else if (n === 1) x = [Math.min(W - 4 - meta[0].r, L + meta[0].l + 20)];
   else { const a = L + Math.min(meta[0].l, room / n / 2 + 14), b = R - Math.min(meta[n - 1].r, room / n / 2 + 14); x = foes.map((_, i) => a + ((b - a) * i) / (n - 1)); }
   const tight = n > 1 && sum > room; const pitch = n > 1 ? Math.min(...x.slice(1).map((v, i) => v - x[i])) : 220;
-  const plate = Math.min(view.compact ? 170 : 150 * view.ux, pitch * p - 4);
-  foes.forEach((f, i) => { const y = tight && i % 2 ? 9 : 0; place(f, Math.round(x[i]), y); spots[f.dataset.uid] = { x: Math.round(x[i]), y: ground - y, t: meta[i].t, l: meta[i].l, r: meta[i].r };
-    const tag = el.querySelector(`.enemy-plate[data-for="${CSS.escape(f.dataset.uid)}"]`); if (tag) { const half = plate / 2, c = Math.max(half + 3, Math.min(el.clientWidth - half - 3, x[i] * p)); tag.style.width = plate + 'px'; tag.style.left = c - half + 'px'; tag.classList.toggle('narrow', plate < 118 * view.ux); }
-    const say = el.querySelector(`.enemy-say[data-for="${CSS.escape(f.dataset.uid)}"]`); if (say) { say.style.left = x[i] * p + 'px'; say.style.bottom = Math.min(H - (view.compact ? 14 : 44), foot + y + Math.min(meta[i].t, 165) + 4) * p + 'px'; } });
+  const plate = Math.min(view.compact ? (n === 1 ? 232 : 170) : 150 * view.ux, pitch * p - 4);
+  const slate = el.parentElement.querySelector('.forge')?.getBoundingClientRect();
+  foes.forEach((f, i) => { const over = n === 1 && !view.compact ? Math.max(0, foot + meta[i].t + 8 - H) : 0, y = over ? -Math.min(over, foot - 12) : tight && i % 2 ? 9 : 0; place(f, Math.round(x[i]), y); spots[f.dataset.uid] = { x: Math.round(x[i]), y: ground - y, t: meta[i].t, l: meta[i].l, r: meta[i].r };
+    const tag = el.querySelector(`.enemy-plate[data-for="${CSS.escape(f.dataset.uid)}"]`); if (tag) { const half = plate / 2, c = Math.max(half + 3, Math.min(el.clientWidth - half - 3, over ? (x[i] - meta[i].l + 26) * p - half : x[i] * p)); tag.style.width = plate + 'px'; tag.style.left = c - half + 'px'; tag.classList.toggle('narrow', plate < 118 * view.ux); }
+    const say = el.querySelector(`.enemy-say[data-for="${CSS.escape(f.dataset.uid)}"]`); if (say) { const w = say.offsetWidth, under = slate && x[i] * p - w / 2 < slate.right + 4, box = el.getBoundingClientRect(), top = under ? H - (slate.bottom - box.top) / p - say.offsetHeight / p - 1 : H - 46;
+      say.style.left = Math.min(el.clientWidth - w / 2 - 3, x[i] * p) + 'px'; const over = foot + y + Math.min(meta[i].t, 165) + 4; say.style.bottom = (under && top < over - 24 ? foot - 6 : Math.min(top, over)) * p + 'px'; } });
   watch();
 }
 function place(el, x, y) { el.style.setProperty('--ax0', x); el.style.setProperty('--up', y); el.style.zIndex = y ? 1 : 2; }

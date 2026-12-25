@@ -314,14 +314,6 @@ function renderTitle() {
             </button>
           </div>
           <p class="muted">선택한 숫자 카드는 첫 전투의 시작 손패에 들어갑니다.</p>
-          <div class="title-actions">
-            <button id="btn-start-run" class="btn-primary">던전 탐험 시작</button>
-            <div class="seed-input-wrap">
-              <label for="input-seed">시드</label>
-              <input id="input-seed" type="text" maxlength="10" placeholder="랜덤" value="${state.seedInput}" />
-            </div>
-            <button id="btn-title-guide" class="btn-secondary">${icon('book')}도감</button>
-          </div>
         </div>
 
         <aside class="title-showcase frame">
@@ -339,6 +331,14 @@ function renderTitle() {
           </div>
         </aside>
       </div>
+      <div class="title-bar"><div class="title-actions">
+        <button id="btn-start-run" class="btn-primary">${cls.name}(으)로 던전 탐험 시작</button>
+        <div class="seed-input-wrap">
+          <label for="input-seed">시드</label>
+          <input id="input-seed" type="text" maxlength="10" placeholder="랜덤" value="${state.seedInput}" />
+        </div>
+        <button id="btn-title-guide" class="btn-secondary">${icon('book')}도감</button>
+      </div></div>
     </section>
   `;
 
@@ -684,7 +684,7 @@ function renderCombat() {
                 <button class="mini-btn ${isTarget ? 'on' : ''}" data-target-only="${idx}" title="${isTarget ? '현재 대상' : '공격 대상으로 지정'}" aria-label="대상 지정">${icon('target')}</button>
               </div>
             </div>
-            <div class="plate-atk ${it.dmg > 0 ? '' : 'calm'}" title="${it.dmg > 0 ? '이번 턴 공격 피해' : it.label}">${part(it.dmg > 0 ? 'disc-red' : 'disc-blue')}<span>${it.dmg > 0 ? num(act.each, 'bone') : icon(it.shield ? 'shield' : 'sparkle')}</span>${it.dmg > 0 && act.hits > 1 ? `<em>×${act.hits}</em>` : ''}</div>
+            <div class="plate-atk ${it.dmg > 0 ? '' : 'calm'}" title="${it.dmg > 0 ? '이번 턴 공격 피해' : it.label}">${part(it.dmg > 0 ? 'disc-red' : 'disc-blue')}<span>${it.dmg > 0 ? num(act.each, 'mini') : icon(it.shield ? 'shield' : 'sparkle')}</span>${it.dmg > 0 && act.hits > 1 ? `<em>×${act.hits}</em>` : ''}</div>
           </div>`;
         }).join('')}
         ${logs.length ? `<details class="battle-log" ${logOpen ? 'open' : ''}><summary>${icon('book')}기록</summary><div>${logs.map(ev=>`<p>${ev}</p>`).join('')}</div></details>` : ''}
@@ -1139,7 +1139,7 @@ function renderShop() {
           .join('')}
       </div>
 
-      <div class="choices-grid">
+      <div class="choices-grid two">
         ${
           s.relicSlot
             ? `<button class="choice-card" id="btn-buy-relic" ${s.relicSlot.sold || r.gold < s.relicSlot.price ? 'disabled' : ''}>
@@ -1374,7 +1374,7 @@ function renderEvent() {
   if (ev.id === 'monty_hall') {
     els.root.innerHTML = `
       <section class="panel-center">
-        ${banner(ev.id)}
+        ${banner(ev.id).replace('scene-banner', 'scene-banner short')}
         <div class="section-banner">
           <div>
             <h2>${ev.title}</h2>
@@ -1674,7 +1674,7 @@ function openEnemyInfo(idx){
  const hit=livePreview?.canCast?livePreview.hits?.find(h=>h.index===idx):null;
  openModal(`<div class="enemy-inspector">
  <div class="modal-header"><h3>적 상세 정보</h3><button class="hud-btn" data-close-modal>닫기 (Esc)</button></div>
- <div class="inspect-hero"><div class="inspect-portrait">${enemyArt(e)}</div><div class="inspect-hero-info"><span class="inspect-muted">${type} · ${c.turn}턴${e.isBoss?' · '+e.phase+'페이즈':''}</span><h2>${e.name}</h2><div class="hp-bar-track"><div class="hp-bar-fill" style="width:${Math.max(0,100*e.hp/e.maxHp)}%"></div></div><div class="inspect-stats"><span>${icon('heart')} HP <b>${e.hp}/${e.maxHp}</b></span><span>${icon('shield')} 방어도 <b>${e.shield}</b></span><span>${icon('sword')} 공격력 <b>${e.baseAtk+e.rampBonus}</b></span></div>${info.phaseLimit?`<p class="inspect-muted">다음 페이즈 경계 HP ${info.phaseLimit}</p>`:''}</div></div>
+ <div class="inspect-hero"><div class="inspect-portrait" style="--w:${PIX.enemy[enemyKey(e)].w};--h:${PIX.enemy[enemyKey(e)].h}">${enemyArt(e)}</div><div class="inspect-hero-info"><span class="inspect-muted">${type} · ${c.turn}턴${e.isBoss?' · '+e.phase+'페이즈':''}</span><h2>${e.name}</h2><div class="hp-bar-track"><div class="hp-bar-fill" style="width:${Math.max(0,100*e.hp/e.maxHp)}%"></div></div><div class="inspect-stats"><span>${icon('heart')} HP <b>${e.hp}/${e.maxHp}</b></span><span>${icon('shield')} 방어도 <b>${e.shield}</b></span><span>${icon('sword')} 공격력 <b>${e.baseAtk+e.rampBonus}</b></span></div>${info.phaseLimit?`<p class="inspect-muted">다음 페이즈 경계 HP ${info.phaseLimit}</p>`:''}</div></div>
  <section class="inspect-section"><h3>현재 버프 · 디버프</h3>${statusRows(info.active)}</section>
  <section class="inspect-section"><h3>받는 피해 보정</h3><div class="inspect-row"><div><strong>현재 공통 피해 감소</strong><span class="inspect-value">${Math.round((1-info.baseFactor)*100)}%</span></div><p>선제 방호 및 강화 장갑만 적용한 값. 조건별 저항과 방어도는 별도입니다.</p></div>${info.vulnerability>1?'<div class="inspect-row negative"><strong>취약: 공격 위력 +50%</strong></div>':''}${info.res.map(x=>`<div class="inspect-row"><div><strong>${x.condition}</strong><span class="inspect-value">${x.multiplier===1?'100% (정상)':Math.round(x.multiplier*100)+'% ('+(x.multiplier<1?'감소 '+Math.round((1-x.multiplier)*100):'증가 '+Math.round((x.multiplier-1)*100))+'%)'}</span></div><p>공통 보정과 곱연산. 조건별 효과는 서로 다른 공격의 예시입니다.</p></div>`).join('')}${hit?`<div class="inspect-row"><strong>현재 입력한 수식의 예상 결과</strong><p>최종 위력 ${hit.damage} · 방어 흡수 ${hit.blocked||0} · HP 피해 ${hit.hpLoss}${hit.reflect?' · 반사 '+hit.reflect:''}${hit.apDrain?' · AP 강탈 최대 '+hit.apDrain:''}</p><p>${hit.badges.join(' · ')||'추가 보정 없음'}</p></div>`:''}</section>
  <section class="inspect-section"><h3>이번 턴 예정 행동</h3>${e.hp<=0?'<p>처치됨</p>':info.actions.map(s=>`<p class="inspect-action">${s}</p>`).join('')||'<p>별도 행동 없음.</p>'}<p class="inspect-muted">아군 지원이나 새로운 수식에 의해 예정 행동은 바뀔 수 있습니다.</p></section>
