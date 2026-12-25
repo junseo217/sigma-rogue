@@ -56,9 +56,9 @@ CLI로는 저장소 루트에서 `npx vercel --prod`.
 
 ### UI 디자인
 
-"Arcane Codex" 디자인 시스템: 색·글꼴·간격·모서리·그림자·모션 토큰과 컴포넌트 규칙은 [docs/design-system.md](docs/design-system.md)에 정리되어 있으며, 구현은 `styles.css` 한 파일입니다.
+화면은 전부 도트 그림입니다. 그림 규칙, 배율, 움직임, 화면별 구성은 [docs/design-system.md](docs/design-system.md)에 있습니다. 배포할 때 빌드는 필요 없습니다. 그림을 고칠 때만 `art-src/`에서 `python3 bake.py`(Python 3.10+, numpy, Pillow)를 돌려 `assets/pixel/`과 `src/pixelData.js`를 다시 만듭니다.
 
-글꼴(모두 SIL OFL 1.1, jsDelivr CDN): [Pretendard](https://github.com/orioncactus/pretendard) (본문), [Noto Serif KR](https://fonts.google.com/noto/specimen/Noto+Serif+KR) (제목), [Cinzel](https://fonts.google.com/specimen/Cinzel) (로고·숫자).
+본문 글꼴: [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL 1.1, jsDelivr CDN). 로고와 숫자는 직접 그린 도트입니다.
 
 ### 전투 정보 및 5층 확장
 - 적 그림/카드를 클릭하면 상세 창: 현재 버프·디버프, 공통/조건별 피해 보정, 현재 수식 예상 피해, 예정 행동, 전체 페이즈 기믹, 공략 힌트, 방어도 획득·흡수 기록(최근 16건). 별도 공격 대상 지정 버튼. 내 상태 창에서 유물·패시브 확인.

@@ -1710,7 +1710,7 @@ function acquire(kind,item,onDone){
  const describe=x=>kind==='deck'?x.value+' · '+x.tag+' — '+cardDescription(x):kind==='relics'?RELICS[x].name+' — '+RELICS[x].desc:STRATEGIES[x].name+' — '+STRATEGIES[x].text;
  function finish(index){const old=list[index];if(!addOrReplace(list,kind,item,index))return;if(kind==='strategies'){r.equippedStrategies=r.equippedStrategies.filter(id=>id!==old&&list.includes(id));if(!r.equippedStrategies.includes(item))r.equippedStrategies.push(item);}closeModal();onDone?.();}
  if(canAdd(list,kind)){finish(null);return;}
- openModal(`<div class="modal-header"><h3>보유 한도 ${limit}개 · 교체할 항목 선택</h3><button class="hud-btn" data-close-modal>취소</button></div><p>새 항목: ${describe(item)}</p><p>기존 항목을 선택하면 버리고 새 항목을 얻습니다.</p><div class="choices-grid">${list.map((x,i)=>`<button class="choice-card" data-replace="${i}">${describe(x)}</button>`).join('')}</div>`);
+ openModal(`<div class="modal-header"><h3>보유 한도 ${limit}개 · 교체할 항목 선택</h3><button class="hud-btn" data-close-modal>취소</button></div><p class="relic-inline">${kind==='relics'?relicArt(item):''}<span>새 항목: ${describe(item)}</span></p><p>기존 항목을 선택하면 버리고 새 항목을 얻습니다.</p><div class="choices-grid">${list.map((x,i)=>`<button class="choice-card ${kind==='relics'?'relic-card':''}" data-replace="${i}">${kind==='relics'?relicArt(x):''}<span class="choice-desc">${describe(x)}</span></button>`).join('')}</div>`);
  els.modalCard.querySelectorAll('[data-replace]').forEach(btn=>btn.onclick=()=>finish(Number(btn.dataset.replace)));
 }
 
